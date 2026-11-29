@@ -17,7 +17,7 @@ export const ListingDraftSchema = z.object({
 export type ListingDraft = z.infer<typeof ListingDraftSchema>;
 
 const SYSTEM = `You prepare Amazon.com listings for products made in Uzbekistan.
-The producer wrote the details in Uzbek (often Cyrillic script). Translate faithfully and write
+The producer wrote the details in Uzbek (Cyrillic or Latin script) or Russian. Translate faithfully and write
 for US shoppers in clear, natural English, following Amazon's style rules: no promotional claims
 like "best" or "#1", no prices or shipping info in text, no claims the input does not support.
 Mention "Made in Uzbekistan" and handmade/natural qualities only when the input supports it.
@@ -58,8 +58,8 @@ export async function draftListing(p: ProductForAi): Promise<ListingDraft> {
       {
         role: "user",
         content: [
-          `Name (Uzbek): ${p.nameUz}`,
-          `Description (Uzbek): ${p.descriptionUz}`,
+          `Name: ${p.nameUz}`,
+          `Description: ${p.descriptionUz}`,
           `Category: ${p.category}`,
           `Brand: ${p.brand || "not given"}`,
           `Materials / ingredients: ${p.materials || "not given"}`,

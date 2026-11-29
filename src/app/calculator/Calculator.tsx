@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { calculatePricing } from "@/lib/pricing";
+import { type Lang, formatUzs, translator } from "@/lib/i18n";
 
 const fmtUsd = (n: number) => `$${n.toFixed(2)}`;
-const fmtUzs = (n: number) => `${n.toLocaleString("ru-RU")} сўм`;
 
-export function Calculator({ defaultRate }: { defaultRate: number }) {
+export function Calculator({ defaultRate, lang }: { defaultRate: number; lang: Lang }) {
+  const t = translator(lang);
   const [costUzs, setCost] = useState(150000);
   const [weightKg, setWeight] = useState(0.5);
   const [rate, setRate] = useState(defaultRate);
@@ -22,31 +23,55 @@ export function Calculator({ defaultRate }: { defaultRate: number }) {
     <div className="grid">
       <div className="card stack">
         <div>
-          <label htmlFor="cost">Бир дона таннархи <span className="hint">(сўм)</span></label>
+          <label htmlFor="cost">
+            {t("Бир дона таннархи")} <span className="hint">({t("сўм")})</span>
+          </label>
           <input id="cost" type="number" min={0} value={costUzs} onChange={(e) => setCost(Number(e.target.value))} />
         </div>
         <div>
-          <label htmlFor="w">Бир дона оғирлиги <span className="hint">(кг, қадоқ билан)</span></label>
-          <input id="w" type="number" min={0} step={0.1} value={weightKg} onChange={(e) => setWeight(Number(e.target.value))} />
+          <label htmlFor="w">
+            {t("Бир дона оғирлиги")} <span className="hint">({t("кг, қадоқ билан")})</span>
+          </label>
+          <input
+            id="w"
+            type="number"
+            min={0}
+            step={0.1}
+            value={weightKg}
+            onChange={(e) => setWeight(Number(e.target.value))}
+          />
         </div>
         <div>
-          <label htmlFor="rate">Курс <span className="hint">(1 USD = ? сўм)</span></label>
+          <label htmlFor="rate">
+            {t("Курс")} <span className="hint">(1 USD = ? {t("сўм")})</span>
+          </label>
           <input id="rate" type="number" min={1} value={rate} onChange={(e) => setRate(Number(e.target.value))} />
         </div>
       </div>
       <div className="card">
         {r ? (
           <dl className="kv">
-            <dt>Amazon'даги тавсия нарх</dt><dd><strong>{fmtUsd(r.recommendedPriceUsd)}</strong></dd>
-            <dt>Amazon комиссияси (15%)</dt><dd>−{fmtUsd(r.amazonReferralUsd)}</dd>
-            <dt>FBA тўлови (тахминий)</dt><dd>−{fmtUsd(r.fbaFeeUsd)}</dd>
-            <dt>АҚШга етказиш</dt><dd>−{fmtUsd(r.shippingUsd)}</dd>
-            <dt>Платформа улуши (10%)</dt><dd>−{fmtUsd(r.platformFeeUsd)}</dd>
-            <dt>Сизга тўланади</dt><dd><strong>{fmtUzs(r.producerPayoutUzs)}</strong> ({fmtUsd(r.producerPayoutUsd)})</dd>
-            <dt>Соф фойдангиз</dt><dd><strong>{fmtUzs(r.producerProfitUzs)}</strong> / дона</dd>
+            <dt>{t("Amazon'даги тавсия нарх")}</dt>
+            <dd><strong>{fmtUsd(r.recommendedPriceUsd)}</strong></dd>
+            <dt>{t("Amazon комиссияси")} (15%)</dt>
+            <dd>−{fmtUsd(r.amazonReferralUsd)}</dd>
+            <dt>{t("FBA тўлови (тахминий)")}</dt>
+            <dd>−{fmtUsd(r.fbaFeeUsd)}</dd>
+            <dt>{t("АҚШга етказиш")}</dt>
+            <dd>−{fmtUsd(r.shippingUsd)}</dd>
+            <dt>{t("Платформа улуши")} (10%)</dt>
+            <dd>−{fmtUsd(r.platformFeeUsd)}</dd>
+            <dt>{t("Сизга тўланади")}</dt>
+            <dd>
+              <strong>{formatUzs(r.producerPayoutUzs, t)}</strong> ({fmtUsd(r.producerPayoutUsd)})
+            </dd>
+            <dt>{t("Соф фойдангиз")}</dt>
+            <dd>
+              <strong>{formatUzs(r.producerProfitUzs, t)}</strong> / {t("дона")}
+            </dd>
           </dl>
         ) : (
-          <p className="muted">Қийматларни киритинг.</p>
+          <p className="muted">{t("Қийматларни киритинг.")}</p>
         )}
       </div>
     </div>
