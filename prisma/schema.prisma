@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  phone        String    @unique
+  name         String
+  company      String
+  city         String?
+  passwordHash String
+  role         String    @default("PRODUCER") // PRODUCER | ADMIN
+  createdAt    DateTime  @default(now())
+  products     Product[]
+}
+
+// Статуслар: DRAFT -> SUBMITTED -> IN_REVIEW -> APPROVED -> LISTED
+//            (ҳар қандай босқичда) -> REJECTED
+model Product {
+  id            String   @id @default(cuid())
+  owner         User     @relation(fields: [ownerId], references: [id])
+  ownerId       String
+  status        String   @default("SUBMITTED")
+  adminNote     String?
+
+  // Ишлаб чиқарувчи ўзбек тилида тўлдиради
+  nameUz        String
+  descriptionUz String
+  category      String
+  brand         String?
+  materials     String?
+  costUzs       Int      // бир дона таннархи, сўмда
+  quantity      Int
+  weightKg      Float
+  lengthCm      Float?
+  widthCm       Float?
+  heightCm      Float?
+  gtin          String?  // штрих-код (UPC/EAN), бўлса
+  images        String   @default("[]") // JSON: ["/uploads/..."]
+
+  // Платформа (админ + AI) тайёрлайди
+  titleEn       String?
+  bulletsEn     String?  // JSON: string[]
+  descriptionEn String?
+  keywordsEn    String?
+  productType   String?  // Amazon product type, масалан HOME_BED_AND_BATH
+  priceUsd      Float?
+  sku           String?  @unique
+
+  // Amazon билан алоқа
+  amazonStatus   String? // VALIDATED | ACCEPTED | INVALID | ERROR
+  amazonResponse String?
+  listedAt       DateTime?
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
