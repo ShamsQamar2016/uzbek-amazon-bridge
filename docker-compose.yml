@@ -1,0 +1,48 @@
+# Ишга тушириш:  docker compose up -d --build
+# Созламалар .env файлида (.env.example'га қаранг). DOMAIN — сайт домени.
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: file:/app/data/db.sqlite
+      UPLOAD_DIR: /app/data/uploads
+    volumes:
+      - app-data:/app/data
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN .env файлида кўрсатилиши керак}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  # Ҳар 15 дақиқада Amazon буюртмаларини синхронлайди
+  cron:
+    image: curlimages/curl:8.16.0
+    restart: unless-stopped
+    depends_on: [app]
+    env_file: .env
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        while true; do
+          sleep 900
+          curl -fsS -X POST -H "Authorization: Bearer $$CRON_SECRET" http://app:3000/api/cron/sync-orders || true
+          echo
+        done
+
+volumes:
+  app-data:
+  caddy-data:
+  caddy-config:
