@@ -25,11 +25,11 @@
 | Админ панели: кўриб чиқиш, тасдиқлаш / рад этиш | ✅ |
 | AI билан инглизча листинг (Claude API) | ✅ (`ANTHROPIC_API_KEY` керак) |
 | SP-API: листингни текшириш (VALIDATION_PREVIEW) ва жойлаш | ✅ (калитлар бўлмаса MOCK режим) |
-| Amazon буюртмаларини синхронлаш (Orders API, ҳар 15 дақиқада) | ✅ |
+| Amazon буюртмаларини синхронлаш (Orders API, илова ичида ҳар 15 дақиқада) | ✅ |
 | Ишлаб чиқарувчига тўловлар: баланс, тўлов яратиш, «тўланди» | ✅ |
 | Ишлаб чиқарувчи кабинетида сотувлар ва тўловлар | ✅ |
 | Ўзбек (кирилл / лотин) ва рус тиллари | ✅ |
-| Docker + HTTPS билан серверга ўрнатиш | ✅ ([DEPLOY.md](DEPLOY.md)) |
+| Render (`render.yaml`) ёки VPS + Docker + HTTPS | ✅ ([DEPLOY.md](DEPLOY.md)) |
 | FBA inbound shipment (омборга жўнатиш) | ⏳ |
 | Қайтарилган товарлар (returns) ва Amazon ҳисоботлари | ⏳ |
 
@@ -87,6 +87,7 @@ src/lib/ai.ts                 Claude орқали инглизча листин�
 src/lib/amazon/spapi.ts       SP-API мижози (LWA токен, Listings Items API)
 src/lib/amazon/orders.ts      Orders API (буюртмалар)
 src/lib/sales.ts              буюртмаларни синхронлаш, тўловга тайёр сотувлар
+src/lib/scheduler.ts          мунтазам синхронлаш (src/instrumentation.ts ишга туширади)
 src/lib/i18n*.ts, translit.ts тиллар
 src/lib/actions.ts            server actions (авторизация, товар, админ)
 src/app/                      саҳифалар (Next.js App Router)
