@@ -39,6 +39,7 @@ export async function register(form: FormData) {
   if (!/^\+998\d{9}$/.test(phone)) fail("/register", "Телефон рақам нотўғри (+998 XX XXX XX XX)");
   if (!name || !company) fail("/register", "Исм ва корхона номини киритинг");
   if (password.length < 8) fail("/register", "Парол камида 8 белгидан иборат бўлсин");
+  if (password !== str(form, "passwordConfirm")) fail("/register", "Пароллар бир хил эмас");
   if (await db.user.findUnique({ where: { phone } })) fail("/register", "Бу рақам аллақачон рўйхатдан ўтган");
 
   const adminPhone = process.env.ADMIN_PHONE ? normalizePhone(process.env.ADMIN_PHONE) : null;

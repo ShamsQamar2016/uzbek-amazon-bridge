@@ -2,6 +2,7 @@ import Link from "next/link";
 import { login } from "@/lib/actions";
 import { getT } from "@/lib/i18n-server";
 import { ErrorBox } from "../ErrorBox";
+import { PasswordField } from "../PasswordField";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -17,7 +18,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <div>
           <label htmlFor="password">{t("Парол")}</label>
-          <input id="password" name="password" type="password" required />
+          <PasswordField
+            id="password"
+            name="password"
+            autoComplete="current-password"
+            labels={{ show: t("Паролни кўрсатиш"), hide: t("Паролни яшириш") }}
+          />
         </div>
         <button className="btn" type="submit">{t("Кириш")}</button>
       </form>
