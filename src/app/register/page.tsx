@@ -2,6 +2,7 @@ import Link from "next/link";
 import { register } from "@/lib/actions";
 import { getT } from "@/lib/i18n-server";
 import { ErrorBox } from "../ErrorBox";
+import { NewPasswordFields } from "../PasswordField";
 
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -27,12 +28,13 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
           <label htmlFor="phone">{t("Телефон рақам")}</label>
           <input id="phone" name="phone" type="tel" placeholder="+998 90 123 45 67" required />
         </div>
-        <div>
-          <label htmlFor="password">
-            {t("Парол")} <span className="hint">({t("камида 8 белги")})</span>
-          </label>
-          <input id="password" name="password" type="password" minLength={8} required />
-        </div>
+        <NewPasswordFields
+          labels={{ show: t("Паролни кўрсатиш"), hide: t("Паролни яшириш") }}
+          passwordLabel={t("Парол")}
+          confirmLabel={t("Паролни такрорланг")}
+          minHint={t("камида 8 белги")}
+          mismatchText={t("Пароллар бир хил эмас")}
+        />
         <button className="btn" type="submit">{t("Рўйхатдан ўтиш")}</button>
       </form>
       <p className="muted">
