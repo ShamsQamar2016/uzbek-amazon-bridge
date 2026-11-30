@@ -35,6 +35,8 @@ services:
         value: ATVPDKIKX0DER
       - key: SPAPI_ENDPOINT
         value: https://sellingpartnerapi-na.amazon.com
+      - key: ESKIZ_FROM # Eskiz'да тасдиқланган жўнатувчи номи (тасдиқлангунча 4546)
+        value: "4546"
       # Қуйидагиларни Render яратиш пайтида сўрайди:
       - key: ADMIN_PHONE # админ телефон рақами, масалан +998901234567
         sync: false
@@ -49,4 +51,8 @@ services:
       - key: SPAPI_REFRESH_TOKEN
         sync: false
       - key: SPAPI_SELLER_ID
+        sync: false
+      - key: ESKIZ_EMAIL # SMS (паролни тиклаш). Бўш қолса — синов режими, код админ панелида
+        sync: false
+      - key: ESKIZ_PASSWORD
         sync: false

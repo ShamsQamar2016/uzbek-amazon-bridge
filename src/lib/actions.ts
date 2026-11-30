@@ -7,7 +7,9 @@ import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "./db";
-import { createSession, destroySession, requireAdmin, requireUser } from "./auth";
+import { createSession, destroySession, requireAdmin, requireUser, resetSecret } from "./auth";
+import { RESET, generateCode, hashCode, resetSmsText, verifyCode } from "./reset-code";
+import { sendSms, smsConfigured } from "./sms";
 import { aiConfigured, draftListing } from "./ai";
 import { putListing } from "./amazon/spapi";
 import { calculatePricing } from "./pricing";
@@ -22,7 +24,8 @@ const num = (f: FormData, k: string) => {
   const v = str(f, k).replace(/\s/g, "").replace(",", ".");
   return v === "" ? null : Number(v);
 };
-const fail = (to: string, msg: string): never => redirect(`${to}?error=${encodeURIComponent(msg)}`);
+const fail = (to: string, msg: string): never =>
+  redirect(`${to}${to.includes("?") ? "&" : "?"}error=${encodeURIComponent(msg)}`);
 
 function normalizePhone(p: string) {
   const digits = p.replace(/\D/g, "");
@@ -53,7 +56,7 @@ export async function register(form: FormData) {
       role: phone === adminPhone ? "ADMIN" : "PRODUCER",
     },
   });
-  await createSession(user.id);
+  await createSession(user.id, user.sessionVersion);
   redirect(user.role === "ADMIN" ? "/admin" : "/dashboard");
 }
 
@@ -63,8 +66,86 @@ export async function login(form: FormData) {
   if (!user || !(await bcrypt.compare(str(form, "password"), user.passwordHash))) {
     fail("/login", "Телефон ёки парол нотўғри");
   }
-  await createSession(user!.id);
+  await createSession(user!.id, user!.sessionVersion);
   redirect(user!.role === "ADMIN" ? "/admin" : "/dashboard");
+}
+
+// ---------- Паролни тиклаш (SMS код) ----------
+
+export async function requestPasswordReset(form: FormData) {
+  const phone = normalizePhone(str(form, "phone"));
+  if (!/^\+998\d{9}$/.test(phone)) fail("/forgot", "Телефон рақам нотўғри (+998 XX XXX XX XX)");
+  const next = `/reset?phone=${encodeURIComponent(phone)}`;
+
+  const user = await db.user.findUnique({ where: { phone } });
+  // Рақам рўйхатдан ўтмаган бўлса ҳам бир хил саҳифага ўтамиз — бегоналар рақамлар базасини текшира олмасин
+  if (!user) redirect(next);
+
+  const hourAgo = new Date(Date.now() - 3600_000);
+  const recent = await db.passwordReset.findMany({
+    where: { userId: user!.id, createdAt: { gte: hourAgo } },
+    orderBy: { createdAt: "desc" },
+  });
+  if (recent[0] && Date.now() - recent[0].createdAt.getTime() < RESET.resendCooldownSeconds * 1000) {
+    fail(next, "Код яқинда юборилди. Бир дақиқадан кейин қайта уриниб кўринг");
+  }
+  if (recent.length >= RESET.maxPerHour) fail(next, "Кодлар сони чегарасига етилди. Бир соатдан кейин уриниб кўринг");
+
+  const code = generateCode();
+  const reset = await db.passwordReset.create({
+    data: {
+      userId: user!.id,
+      codeHash: hashCode(code, resetSecret()),
+      expiresAt: new Date(Date.now() + RESET.codeTtlMinutes * 60_000),
+      mockCode: smsConfigured() ? null : code,
+    },
+  });
+  if (!smsConfigured() && user!.role === "ADMIN") {
+    // Синов режимида админ ўз кодини кўрадиган бошқа жой йўқ — сервер журналига ёзамиз (Render → Logs)
+    console.log(`[sms:mock] admin password reset code for ${phone}: ${code}`);
+  }
+  try {
+    await sendSms(phone, resetSmsText(code));
+  } catch (err) {
+    console.error("[sms] send failed:", err);
+    await db.passwordReset.delete({ where: { id: reset.id } });
+    fail("/forgot", "SMS юборилмади. Кейинроқ уриниб кўринг");
+  }
+  redirect(next);
+}
+
+export async function resetPassword(form: FormData) {
+  const phone = normalizePhone(str(form, "phone"));
+  const back = `/reset?phone=${encodeURIComponent(phone)}`;
+  const code = str(form, "code").replace(/\D/g, "");
+  const password = str(form, "password");
+  if (password.length < 8) fail(back, "Парол камида 8 белгидан иборат бўлсин");
+  if (password !== str(form, "passwordConfirm")) fail(back, "Пароллар бир хил эмас");
+
+  const user = await db.user.findUnique({ where: { phone } });
+  const reset = user
+    ? await db.passwordReset.findFirst({
+        where: { userId: user.id, usedAt: null, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: "desc" },
+      })
+    : null;
+  if (!user || !reset) fail(back, "Код нотўғри ёки муддати ўтган. Янги код сўранг");
+  if (reset!.attempts >= RESET.maxAttempts) fail(back, "Уринишлар сони тугади. Янги код сўранг");
+
+  if (!verifyCode(code, reset!.codeHash, resetSecret())) {
+    await db.passwordReset.update({ where: { id: reset!.id }, data: { attempts: { increment: 1 } } });
+    fail(back, "Код нотўғри");
+  }
+
+  const [updated] = await db.$transaction([
+    db.user.update({
+      where: { id: user!.id },
+      data: { passwordHash: await bcrypt.hash(password, 10), sessionVersion: { increment: 1 } },
+    }),
+    db.passwordReset.updateMany({ where: { userId: user!.id, usedAt: null }, data: { usedAt: new Date() } }),
+  ]);
+  await createSession(updated.id, updated.sessionVersion);
+  redirect(updated.role === "ADMIN" ? "/admin" : "/dashboard");
 }
 
 export async function logout() {
