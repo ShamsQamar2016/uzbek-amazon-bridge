@@ -27,6 +27,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <button className="btn" type="submit">{t("Кириш")}</button>
       </form>
+      <p>
+        <Link href="/forgot">{t("Паролни унутдингизми?")}</Link>
+      </p>
       <p className="muted">
         {t("Ҳисобингиз йўқми?")} <Link href="/register">{t("Рўйхатдан ўтинг")}</Link>
       </p>

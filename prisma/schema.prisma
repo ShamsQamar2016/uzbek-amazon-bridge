@@ -8,16 +8,19 @@ datasource db {
 }
 
 model User {
-  id           String    @id @default(cuid())
-  phone        String    @unique
-  name         String
-  company      String
-  city         String?
-  passwordHash String
-  role         String    @default("PRODUCER") // PRODUCER | ADMIN
-  createdAt    DateTime  @default(now())
-  products     Product[]
-  payouts      Payout[]
+  id             String          @id @default(cuid())
+  phone          String          @unique
+  name           String
+  company        String
+  city           String?
+  passwordHash   String
+  role           String          @default("PRODUCER") // PRODUCER | ADMIN
+  // Парол ўзгарганда оширилади: эски сессиялар (бошқа қурилмалардаги) бекор бўлади
+  sessionVersion Int             @default(0)
+  createdAt      DateTime        @default(now())
+  products       Product[]
+  payouts        Payout[]
+  passwordResets PasswordReset[]
 }
 
 // Статуслар: DRAFT -> SUBMITTED -> IN_REVIEW -> APPROVED -> LISTED
@@ -110,4 +113,19 @@ model Payout {
 model SyncState {
   key   String @id
   value String
+}
+
+// Паролни SMS код орқали тиклаш
+model PasswordReset {
+  id        String    @id @default(cuid())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  codeHash  String // HMAC-SHA256; кодни ўзи сақланмайди
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  mockCode  String? // фақат SMS созланмаган синов режимида — админ панелида кўрсатиш учун
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }

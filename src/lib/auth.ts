@@ -17,9 +17,11 @@ function sign(value: string): string {
   return createHmac("sha256", secret()).update(value).digest("base64url");
 }
 
-export async function createSession(userId: string) {
+// Cookie: userId.sessionVersion.exp.signature — парол алмашганда sessionVersion ошади
+// ва эски cookie'лар яроқсиз бўлади.
+export async function createSession(userId: string, sessionVersion: number) {
   const exp = Math.floor(Date.now() / 1000) + MAX_AGE;
-  const payload = `${userId}.${exp}`;
+  const payload = `${userId}.${sessionVersion}.${exp}`;
   (await cookies()).set(COOKIE, `${payload}.${sign(payload)}`, {
     httpOnly: true,
     sameSite: "lax",
@@ -34,23 +36,30 @@ export async function destroySession() {
   (await cookies()).delete(COOKIE);
 }
 
-async function readUserId(): Promise<string | null> {
+async function readSession(): Promise<{ userId: string; version: number } | null> {
   const raw = (await cookies()).get(COOKIE)?.value;
   if (!raw) return null;
   const parts = raw.split(".");
-  if (parts.length !== 3) return null;
-  const [userId, exp, sig] = parts;
-  const expected = Buffer.from(sign(`${userId}.${exp}`));
+  if (parts.length !== 4) return null;
+  const [userId, version, exp, sig] = parts;
+  const expected = Buffer.from(sign(`${userId}.${version}.${exp}`));
   const given = Buffer.from(sig);
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
   if (Number(exp) < Date.now() / 1000) return null;
-  return userId;
+  return { userId, version: Number(version) };
 }
 
 export async function currentUser() {
-  const id = await readUserId();
-  if (!id) return null;
-  return db.user.findUnique({ where: { id } });
+  const session = await readSession();
+  if (!session) return null;
+  const user = await db.user.findUnique({ where: { id: session.userId } });
+  if (!user || user.sessionVersion !== session.version) return null;
+  return user;
+}
+
+/** Паролни тиклаш кодлари учун HMAC калити. */
+export function resetSecret(): string {
+  return secret();
 }
 
 export async function requireUser() {
