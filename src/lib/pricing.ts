@@ -70,3 +70,24 @@ export function calculatePricing(input: PricingInput): PricingResult {
     producerProfitUzs: Math.round(producerPayoutUsd * input.usdUzsRate - input.costUzs),
   };
 }
+
+export interface SaleInput {
+  itemPriceUsd: number; // буюртма қатори учун жами сумма
+  quantity: number;
+  weightKg: number; // бир дона оғирлиги
+  shippingUsdPerKg?: number;
+  fbaFeeUsd?: number;
+  referralRate?: number;
+  platformRate?: number;
+}
+
+/** Сотилган товар учун ишлаб чиқарувчига тегишли сумма (USD). Манфий бўлса 0. */
+export function payoutForSale(s: SaleInput): number {
+  const shipping = s.weightKg * (s.shippingUsdPerKg ?? DEFAULTS.shippingUsdPerKg) * s.quantity;
+  const fba = (s.fbaFeeUsd ?? DEFAULTS.fbaFeeUsd) * s.quantity;
+  const fees = s.itemPriceUsd * ((s.referralRate ?? DEFAULTS.referralRate) + (s.platformRate ?? DEFAULTS.platformRate));
+  return Math.max(0, round2(s.itemPriceUsd - fees - shipping - fba));
+}
+
+/** Amazon буюртма ҳолатларидан қайсилари учун ишлаб чиқарувчига пул ҳисобланади. */
+export const EARNING_ORDER_STATUSES = ["Shipped"];

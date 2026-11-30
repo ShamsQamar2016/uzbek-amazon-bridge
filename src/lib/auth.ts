@@ -23,7 +23,8 @@ export async function createSession(userId: string) {
   (await cookies()).set(COOKIE, `${payload}.${sign(payload)}`, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    // HTTPS орқали очилса secure; IP манзил орқали HTTP синовида ҳам кириш ишлаши учун
+    secure: (process.env.PUBLIC_BASE_URL ?? "").startsWith("https://"),
     path: "/",
     maxAge: MAX_AGE,
   });

@@ -54,6 +54,23 @@ async function accessToken(cfg: SpApiConfig): Promise<string> {
   return json.access_token;
 }
 
+/** SP-API'га GET сўров (JSON). Хато бўлса Error ташлайди. */
+export async function spApiGet<T>(cfg: SpApiConfig, path: string, query: Record<string, string>): Promise<T> {
+  const url = new URL(cfg.endpoint + path);
+  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { headers: { "x-amz-access-token": await accessToken(cfg) } });
+    if (res.status === 429 && attempt < 4) {
+      await sleep(2000 * 2 ** attempt); // rate limit: кутиб қайта уриниш
+      continue;
+    }
+    if (!res.ok) throw new Error(`SP-API ${path}: HTTP ${res.status} ${await res.text()}`);
+    return (await res.json()) as T;
+  }
+}
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export interface ListingInput {
   sku: string;
   productType: string;

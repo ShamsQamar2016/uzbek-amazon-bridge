@@ -7,8 +7,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "db:push": "prisma db push",
-    "test": "node --test --experimental-strip-types src/lib/*.test.ts"
+    "db:migrate": "prisma migrate dev",
+    "test": "node --test --experimental-strip-types --no-warnings src/lib/*.test.ts"
   },
   "author": "",
   "license": "MIT",

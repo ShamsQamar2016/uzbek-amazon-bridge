@@ -1,25 +1,29 @@
 import Link from "next/link";
 import { login } from "@/lib/actions";
+import { getT } from "@/lib/i18n-server";
 import { ErrorBox } from "../ErrorBox";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
+  const t = await getT();
   return (
     <div className="narrow">
-      <h1>Кириш</h1>
+      <h1>{t("Кириш")}</h1>
       <ErrorBox error={error} />
       <form action={login} className="card stack">
         <div>
-          <label htmlFor="phone">Телефон рақам</label>
+          <label htmlFor="phone">{t("Телефон рақам")}</label>
           <input id="phone" name="phone" type="tel" placeholder="+998 90 123 45 67" required />
         </div>
         <div>
-          <label htmlFor="password">Парол</label>
+          <label htmlFor="password">{t("Парол")}</label>
           <input id="password" name="password" type="password" required />
         </div>
-        <button className="btn" type="submit">Кириш</button>
+        <button className="btn" type="submit">{t("Кириш")}</button>
       </form>
-      <p className="muted">Ҳисобингиз йўқми? <Link href="/register">Рўйхатдан ўтинг</Link></p>
+      <p className="muted">
+        {t("Ҳисобингиз йўқми?")} <Link href="/register">{t("Рўйхатдан ўтинг")}</Link>
+      </p>
     </div>
   );
 }

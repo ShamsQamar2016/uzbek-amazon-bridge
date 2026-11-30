@@ -1,0 +1,8 @@
+# Caddy Let's Encrypt орқали HTTPS сертификатини автоматик олади ва янгилайди.
+{$DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy app:3000
+}

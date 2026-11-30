@@ -17,16 +17,17 @@ model User {
   role         String    @default("PRODUCER") // PRODUCER | ADMIN
   createdAt    DateTime  @default(now())
   products     Product[]
+  payouts      Payout[]
 }
 
 // Статуслар: DRAFT -> SUBMITTED -> IN_REVIEW -> APPROVED -> LISTED
 //            (ҳар қандай босқичда) -> REJECTED
 model Product {
-  id            String   @id @default(cuid())
-  owner         User     @relation(fields: [ownerId], references: [id])
-  ownerId       String
-  status        String   @default("SUBMITTED")
-  adminNote     String?
+  id        String  @id @default(cuid())
+  owner     User    @relation(fields: [ownerId], references: [id])
+  ownerId   String
+  status    String  @default("SUBMITTED")
+  adminNote String?
 
   // Ишлаб чиқарувчи ўзбек тилида тўлдиради
   nameUz        String
@@ -34,29 +35,79 @@ model Product {
   category      String
   brand         String?
   materials     String?
-  costUzs       Int      // бир дона таннархи, сўмда
+  costUzs       Int // бир дона таннархи, сўмда
   quantity      Int
   weightKg      Float
   lengthCm      Float?
   widthCm       Float?
   heightCm      Float?
-  gtin          String?  // штрих-код (UPC/EAN), бўлса
-  images        String   @default("[]") // JSON: ["/uploads/..."]
+  gtin          String? // штрих-код (UPC/EAN), бўлса
+  images        String  @default("[]") // JSON: ["/uploads/..."]
 
   // Платформа (админ + AI) тайёрлайди
   titleEn       String?
-  bulletsEn     String?  // JSON: string[]
+  bulletsEn     String? // JSON: string[]
   descriptionEn String?
   keywordsEn    String?
-  productType   String?  // Amazon product type, масалан HOME_BED_AND_BATH
+  productType   String? // Amazon product type, масалан HOME_BED_AND_BATH
   priceUsd      Float?
-  sku           String?  @unique
+  sku           String? @unique
 
   // Amazon билан алоқа
   amazonStatus   String? // VALIDATED | ACCEPTED | INVALID | ERROR
   amazonResponse String?
   listedAt       DateTime?
 
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  orderItems OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Amazon буюртмалари (Orders API орқали синхронланади)
+model Order {
+  id            String      @id @default(cuid())
+  amazonOrderId String      @unique
+  purchaseDate  DateTime
+  status        String // Pending | Unshipped | Shipped | Canceled | ...
+  totalUsd      Float?
+  mock          Boolean     @default(false)
+  items         OrderItem[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model OrderItem {
+  id           String   @id @default(cuid())
+  order        Order    @relation(fields: [orderId], references: [id])
+  orderId      String
+  amazonItemId String   @unique
+  sku          String
+  product      Product? @relation(fields: [productId], references: [id])
+  productId    String?
+  quantity     Int
+  itemPriceUsd Float // шу қатор учун жами (quantity * нарх)
+  payoutUsd    Float? // ишлаб чиқарувчига тегишли қисм (сотилган пайтда ҳисобланади)
+  payout       Payout?  @relation(fields: [payoutId], references: [id])
+  payoutId     String?
+}
+
+// Ишлаб чиқарувчига тўлов (бир нечта сотувни бирлаштиради)
+model Payout {
+  id         String      @id @default(cuid())
+  producer   User        @relation(fields: [producerId], references: [id])
+  producerId String
+  amountUsd  Float
+  usdUzsRate Float
+  amountUzs  Int
+  status     String      @default("PENDING") // PENDING | PAID
+  reference  String? // банк тўлов топшириқномаси рақами
+  paidAt     DateTime?
+  items      OrderItem[]
+  createdAt  DateTime    @default(now())
+}
+
+model SyncState {
+  key   String @id
+  value String
 }

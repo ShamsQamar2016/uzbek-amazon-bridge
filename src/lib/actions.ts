@@ -12,6 +12,10 @@ import { aiConfigured, draftListing } from "./ai";
 import { putListing } from "./amazon/spapi";
 import { calculatePricing } from "./pricing";
 import { parseJsonArray } from "./status";
+import { IMAGE_TYPES, uploadDir } from "./uploads";
+import { syncOrders, unpaidEarningItemsWhere } from "./sales";
+import { isLang, LANG_COOKIE } from "./i18n";
+import { cookies } from "next/headers";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (f: FormData, k: string) => {
@@ -69,10 +73,8 @@ export async function logout() {
 
 // ---------- Ишлаб чиқарувчи ----------
 
-const IMAGE_TYPES: Record<string, string> = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" };
-
 async function saveImages(files: File[]): Promise<string[]> {
-  const dir = path.join(process.cwd(), "public", "uploads");
+  const dir = uploadDir();
   await mkdir(dir, { recursive: true });
   const urls: string[] = [];
   for (const file of files.slice(0, 9)) {
@@ -245,4 +247,76 @@ export async function publishListing(form: FormData) {
   });
   revalidatePath(back);
   redirect(back);
+}
+
+// ---------- Буюртмалар ва тўловлар ----------
+
+export async function syncOrdersAction() {
+  await requireAdmin();
+  let msg: string;
+  try {
+    const r = await syncOrders();
+    msg = `${r.mock ? "MOCK: " : ""}${r.orders} / ${r.items}`;
+    if (r.unmatchedSkus.length) msg += ` | SKU?: ${r.unmatchedSkus.join(", ")}`;
+  } catch (err) {
+    fail("/admin/orders", err instanceof Error ? err.message : String(err));
+  }
+  revalidatePath("/admin/orders");
+  redirect(`/admin/orders?synced=${encodeURIComponent(msg!)}`);
+}
+
+export async function createPayout(form: FormData) {
+  await requireAdmin();
+  const producerId = str(form, "producerId");
+  const rate = Number(process.env.USD_UZS_RATE || 12700);
+  await db.$transaction(async (tx) => {
+    const items = await tx.orderItem.findMany({ where: unpaidEarningItemsWhere(producerId) });
+    if (items.length === 0) return;
+    const amountUsd = Math.round(items.reduce((sum, i) => sum + (i.payoutUsd ?? 0), 0) * 100) / 100;
+    await tx.payout.create({
+      data: {
+        producerId,
+        amountUsd,
+        usdUzsRate: rate,
+        amountUzs: Math.round(amountUsd * rate),
+        items: { connect: items.map((i) => ({ id: i.id })) },
+      },
+    });
+  });
+  revalidatePath("/admin/payouts");
+  redirect("/admin/payouts");
+}
+
+export async function markPayoutPaid(form: FormData) {
+  await requireAdmin();
+  const id = str(form, "id");
+  const reference = str(form, "reference");
+  if (!reference) fail("/admin/payouts", "Тўлов топшириқномаси рақамини киритинг");
+  await db.payout.update({
+    where: { id, status: "PENDING" },
+    data: { status: "PAID", reference, paidAt: new Date() },
+  });
+  revalidatePath("/admin/payouts");
+  redirect("/admin/payouts");
+}
+
+export async function cancelPayout(form: FormData) {
+  await requireAdmin();
+  const id = str(form, "id");
+  await db.$transaction([
+    db.orderItem.updateMany({ where: { payoutId: id }, data: { payoutId: null } }),
+    db.payout.delete({ where: { id, status: "PENDING" } }),
+  ]);
+  revalidatePath("/admin/payouts");
+  redirect("/admin/payouts");
+}
+
+// ---------- Тил ----------
+
+export async function setLanguage(form: FormData) {
+  const lang = str(form, "lang");
+  if (isLang(lang)) {
+    (await cookies()).set(LANG_COOKIE, lang, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
+  }
+  revalidatePath("/", "layout");
 }

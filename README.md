@@ -25,10 +25,13 @@
 | Админ панели: кўриб чиқиш, тасдиқлаш / рад этиш | ✅ |
 | AI билан инглизча листинг (Claude API) | ✅ (`ANTHROPIC_API_KEY` керак) |
 | SP-API: листингни текшириш (VALIDATION_PREVIEW) ва жойлаш | ✅ (калитлар бўлмаса MOCK режим) |
-| Буюртмалар ва сотувларни Amazon'дан олиш | ⏳ кейинги босқич |
-| Ишлаб чиқарувчига тўловлар ҳисоби | ⏳ |
+| Amazon буюртмаларини синхронлаш (Orders API, илова ичида ҳар 15 дақиқада) | ✅ |
+| Ишлаб чиқарувчига тўловлар: баланс, тўлов яратиш, «тўланди» | ✅ |
+| Ишлаб чиқарувчи кабинетида сотувлар ва тўловлар | ✅ |
+| Ўзбек (кирилл / лотин) ва рус тиллари | ✅ |
+| Render (`render.yaml`) ёки VPS + Docker + HTTPS | ✅ ([DEPLOY.md](DEPLOY.md)) |
 | FBA inbound shipment (омборга жўнатиш) | ⏳ |
-| Ўзбек лотин алифбоси / рус тили | ⏳ |
+| Қайтарилган товарлар (returns) ва Amazon ҳисоботлари | ⏳ |
 
 ## Ишга тушириш
 
@@ -37,7 +40,7 @@ Node.js 20+ керак.
 ```bash
 npm install
 cp .env.example .env        # SESSION_SECRET ва ADMIN_PHONE'ни ўзгартиринг
-npx prisma db push          # SQLite базасини яратади
+npx prisma migrate dev      # SQLite базасини яратади
 npm run dev                 # http://localhost:3000
 ```
 
@@ -50,6 +53,15 @@ npm test          # нарх ҳисоби тестлари
 npm run typecheck
 npm run build
 ```
+
+Серверга ўрнатиш: [DEPLOY.md](DEPLOY.md).
+
+## Тиллар
+
+Интерфейс матнлари ўзбек кириллида ёзилади ва калит бўлиб хизмат қилади (`t("Кириш")`).
+Лотинча вариант автоматик транслитерация қилинади (`src/lib/translit.ts`), русча таржималар
+`src/lib/i18n-ru.ts`'да. Янги матн қўшсангиз, русчасини ҳам ёзинг: `npm test` таржимаси йўқ
+матнларни кўрсатади.
 
 ## Amazon'га улаш
 
@@ -73,6 +85,10 @@ prisma/schema.prisma          User, Product моделлари
 src/lib/pricing.ts            нарх ҳисоби (+ тестлар)
 src/lib/ai.ts                 Claude орқали инглизча листинг
 src/lib/amazon/spapi.ts       SP-API мижози (LWA токен, Listings Items API)
+src/lib/amazon/orders.ts      Orders API (буюртмалар)
+src/lib/sales.ts              буюртмаларни синхронлаш, тўловга тайёр сотувлар
+src/lib/scheduler.ts          мунтазам синхронлаш (src/instrumentation.ts ишга туширади)
+src/lib/i18n*.ts, translit.ts тиллар
 src/lib/actions.ts            server actions (авторизация, товар, админ)
 src/app/                      саҳифалар (Next.js App Router)
 ```
@@ -84,7 +100,8 @@ src/app/                      саҳифалар (Next.js App Router)
   болалар товарлари учун CPC сертификати.
 - **GTIN (штрих-код):** GS1 штрих-коди ёки Amazon Brand Registry орқали exemption.
 - **Тўловлар:** Amazon пулни платформа ҳисобига тўлайди; ишлаб чиқарувчиларга сўмда тўлаш учун
-  шартнома ва бухгалтерия жараёни керак.
+  шартнома ва бухгалтерия жараёни керак. Платформа фақат «Shipped» буюртмаларни тўловга
+  киритади; қайтарилган товарлар ҳозирча ҳисобга олинмайди.
 
 ## Лицензия
 
