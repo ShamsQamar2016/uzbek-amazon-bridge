@@ -8,9 +8,14 @@ import { HTML_LANG, LANGS, LANG_NAMES, translator } from "@/lib/i18n";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = translator(await getLang());
+  const title = `UzBridge — ${t("Ўзбек товарлари Amazon'да")}`;
+  const description = t("Ўзбекистонда ишлаб чиқарилган товарларни Amazon'га осон чиқариш платформаси");
+  const base = process.env.PUBLIC_BASE_URL;
   return {
-    title: `UzBridge — ${t("Ўзбек товарлари Amazon'да")}`,
-    description: t("Ўзбекистонда ишлаб чиқарилган товарларни Amazon'га осон чиқариш платформаси"),
+    metadataBase: base ? new URL(base) : undefined,
+    title,
+    description,
+    openGraph: { title, description, siteName: "UzBridge", type: "website" },
   };
 }
 
@@ -30,6 +35,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   {user.role === "ADMIN" && <Link href="/admin">{t("Админ")}</Link>}
                   <Link href="/dashboard">{t("Менинг товарларим")}</Link>
                   <Link href="/dashboard/sales">{t("Сотувлар")}</Link>
+                  <Link href="/dashboard/profile">{t("Профил")}</Link>
                   <form action={logout}>
                     <button className="btn-link" type="submit">{t("Чиқиш")}</button>
                   </form>
@@ -58,6 +64,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </header>
         <main className="container">{children}</main>
+        <footer className="site">
+          <div className="container">
+            <span className="muted">© {new Date().getFullYear()} UzBridge</span>
+            <nav>
+              <Link href="/calculator">{t("Нарх калькулятори")}</Link>
+              <Link href="/privacy">{t("Махфийлик сиёсати")}</Link>
+              <Link href="/terms">{t("Фойдаланиш шартлари")}</Link>
+            </nav>
+          </div>
+        </footer>
       </body>
     </html>
   );

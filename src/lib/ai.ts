@@ -35,6 +35,10 @@ export interface ProductForAi {
   lengthCm?: number | null;
   widthCm?: number | null;
   heightCm?: number | null;
+  countryOfOrigin?: string;
+  allergens?: string | null;
+  containsSulfites?: boolean;
+  expiryDate?: Date | null;
 }
 
 export function aiConfigured(): boolean {
@@ -65,6 +69,10 @@ export async function draftListing(p: ProductForAi): Promise<ListingDraft> {
           `Materials / ingredients: ${p.materials || "not given"}`,
           `Weight: ${p.weightKg} kg`,
           `Dimensions: ${dims}`,
+          `Country of origin: ${p.countryOfOrigin || "UZ"}`,
+          ...(p.allergens ? [`Allergens: ${p.allergens}`] : []),
+          ...(p.containsSulfites ? ["Contains sulfites: yes"] : []),
+          ...(p.expiryDate ? [`Best before: ${p.expiryDate.toISOString().slice(0, 10)}`] : []),
         ].join("\n"),
       },
     ],

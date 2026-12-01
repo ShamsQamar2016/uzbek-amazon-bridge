@@ -84,6 +84,7 @@ export interface ListingInput {
   gtin?: string | null;
   weightKg?: number | null;
   imageUrls?: string[]; // Amazon'га очиқ (public) HTTPS манзиллар керак
+  countryOfOrigin?: string;
 }
 
 /** Listings Items API учун `attributes` объектини қуради. */
@@ -96,7 +97,7 @@ export function buildAttributes(l: ListingInput, marketplaceId: string) {
     brand: text(l.brand || "Generic"),
     bullet_point: l.bullets.map((b) => ({ value: b, language_tag: "en_US", ...m })),
     product_description: text(l.description),
-    country_of_origin: [{ value: "UZ", ...m }],
+    country_of_origin: [{ value: l.countryOfOrigin || "UZ", ...m }],
     condition_type: [{ value: "new_new", ...m }],
     purchasable_offer: [
       { currency: "USD", our_price: [{ schedule: [{ value_with_tax: l.priceUsd }] }], ...m },

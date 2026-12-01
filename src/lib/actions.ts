@@ -1,7 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
@@ -11,13 +11,16 @@ import { createSession, destroySession, requireAdmin, requireUser, resetSecret }
 import { RESET, generateCode, hashCode, resetSmsText, verifyCode } from "./reset-code";
 import { sendSms, smsConfigured } from "./sms";
 import { aiConfigured, draftListing } from "./ai";
-import { putListing } from "./amazon/spapi";
+import { putListing, spApiConfig } from "./amazon/spapi";
 import { calculatePricing } from "./pricing";
 import { parseJsonArray } from "./status";
-import { IMAGE_TYPES, uploadDir } from "./uploads";
+import { SAFE_NAME, uploadDir } from "./uploads";
+import { detectImageType } from "./image-check";
+import { loginByIp, loginByPhone } from "./rate-limit";
 import { syncOrders, unpaidEarningItemsWhere } from "./sales";
 import { isLang, LANG_COOKIE } from "./i18n";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { getUsdUzsRate, fetchCbuUsdRate, setUsdUzsRate } from "./fx";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (f: FormData, k: string) => {
@@ -60,12 +63,28 @@ export async function register(form: FormData) {
   redirect(user.role === "ADMIN" ? "/admin" : "/dashboard");
 }
 
+// Рақам йўқ бўлганда ҳам bcrypt ишлайди — жавоб вақтидан рақам борлигини билиб бўлмасин
+const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
+
+async function clientIp(): Promise<string> {
+  const h = await headers();
+  return h.get("x-forwarded-for")?.split(",")[0].trim() || h.get("x-real-ip") || "unknown";
+}
+
 export async function login(form: FormData) {
   const phone = normalizePhone(str(form, "phone"));
+  const ip = await clientIp();
+  if (loginByPhone.blocked(phone) || loginByIp.blocked(ip)) {
+    fail("/login", "Жуда кўп нотўғри уриниш. 15 дақиқадан кейин қайта уриниб кўринг");
+  }
   const user = await db.user.findUnique({ where: { phone } });
-  if (!user || !(await bcrypt.compare(str(form, "password"), user.passwordHash))) {
+  const ok = await bcrypt.compare(str(form, "password"), user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !ok) {
+    loginByPhone.fail(phone);
+    loginByIp.fail(ip);
     fail("/login", "Телефон ёки парол нотўғри");
   }
+  loginByPhone.reset(phone);
   await createSession(user!.id, user!.sessionVersion);
   redirect(user!.role === "ADMIN" ? "/admin" : "/dashboard");
 }
@@ -155,59 +174,156 @@ export async function logout() {
 
 // ---------- Ишлаб чиқарувчи ----------
 
-async function saveImages(files: File[]): Promise<string[]> {
+async function saveImages(files: File[], limit = 9): Promise<string[]> {
   const dir = uploadDir();
   await mkdir(dir, { recursive: true });
   const urls: string[] = [];
-  for (const file of files.slice(0, 9)) {
-    if (!file.size) continue;
-    const ext = IMAGE_TYPES[file.type];
+  for (const file of files.slice(0, Math.max(0, limit))) {
+    if (!file.size || file.size > 10 * 1024 * 1024) continue;
+    const data = Buffer.from(await file.arrayBuffer());
+    const ext = detectImageType(data); // браузер айтган турга эмас, файлнинг ўзига қараймиз
     if (!ext) continue;
-    if (file.size > 10 * 1024 * 1024) continue;
     const name = `${Date.now()}-${randomBytes(6).toString("hex")}${ext}`;
-    await writeFile(path.join(dir, name), Buffer.from(await file.arrayBuffer()));
+    await writeFile(path.join(dir, name), data);
     urls.push(`/uploads/${name}`);
   }
   return urls;
 }
 
-export async function createProduct(form: FormData) {
-  const user = await requireUser();
-  const back = "/dashboard/products/new";
+/** Ишлаб чиқарувчи таҳрирлай оладиган ҳолатлар (кўриб чиқиш бошлангач — йўқ). */
+const EDITABLE_STATUSES = ["DRAFT", "SUBMITTED", "REJECTED"];
+
+/** Формадаги товар майдонлари. submit=false (қоралама) бўлса фақат ном мажбурий. */
+function readProductFields(form: FormData, back: string, submit: boolean) {
   const nameUz = str(form, "nameUz");
   const descriptionUz = str(form, "descriptionUz");
   const costUzs = num(form, "costUzs");
   const quantity = num(form, "quantity");
   const weightKg = num(form, "weightKg");
-  if (!nameUz || !descriptionUz) fail(back, "Товар номи ва тавсифини киритинг");
-  if (!costUzs || costUzs <= 0) fail(back, "Таннархни сўмда киритинг");
-  if (!quantity || quantity <= 0) fail(back, "Миқдорни киритинг");
-  if (!weightKg || weightKg <= 0) fail(back, "Оғирликни киритинг");
+  if (!nameUz) fail(back, "Товар номини киритинг");
+  if (submit) {
+    if (!descriptionUz) fail(back, "Товар номи ва тавсифини киритинг");
+    if (!costUzs || costUzs <= 0) fail(back, "Таннархни сўмда киритинг");
+    if (!quantity || quantity <= 0) fail(back, "Миқдорни киритинг");
+    if (!weightKg || weightKg <= 0) fail(back, "Оғирликни киритинг");
+  }
+  for (const v of [costUzs, quantity, weightKg, num(form, "lengthCm"), num(form, "widthCm"), num(form, "heightCm")]) {
+    if (v != null && !(Number.isFinite(v) && v >= 0)) fail(back, "Рақамлар нотўғри киритилган");
+  }
   const gtin = str(form, "gtin").replace(/\D/g, "");
   if (gtin && ![12, 13].includes(gtin.length)) fail(back, "Штрих-код 12 (UPC) ёки 13 (EAN) рақамдан иборат бўлиши керак");
 
-  const images = await saveImages(form.getAll("images").filter((f): f is File => f instanceof File));
-  if (images.length === 0) fail(back, "Камида битта сурат юкланг (JPG, PNG ёки WEBP)");
+  const expiryRaw = str(form, "expiryDate");
+  let expiryDate: Date | null = null;
+  if (expiryRaw) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryRaw)) fail(back, "Яроқлилик муддати нотўғри");
+    expiryDate = new Date(`${expiryRaw}T12:00:00.000Z`); // кун чегарасида силжимаслиги учун
+    if (Number.isNaN(expiryDate.getTime())) fail(back, "Яроқлилик муддати нотўғри");
+  }
+  const country = str(form, "countryOfOrigin").toUpperCase() || "UZ";
+  if (!/^[A-Z]{2}$/.test(country)) fail(back, "Келиб чиқиш мамлакати 2 ҳарфли код бўлсин (масалан UZ)");
 
-  const product = await db.product.create({
+  return {
+    nameUz,
+    descriptionUz,
+    category: str(form, "category") || "Бошқа",
+    brand: str(form, "brand") || null,
+    materials: str(form, "materials") || null,
+    costUzs: Math.round(costUzs ?? 0),
+    quantity: Math.round(quantity ?? 0),
+    weightKg: weightKg ?? 0,
+    lengthCm: num(form, "lengthCm"),
+    widthCm: num(form, "widthCm"),
+    heightCm: num(form, "heightCm"),
+    gtin: gtin || null,
+    lotNumber: str(form, "lotNumber") || null,
+    expiryDate,
+    countryOfOrigin: country,
+    allergens: str(form, "allergens") || null,
+    containsSulfites: form.get("containsSulfites") === "1",
+  };
+}
+
+async function removeUploads(urls: string[]) {
+  for (const u of urls) {
+    const name = u.replace(/^\/uploads\//, "");
+    if (SAFE_NAME.test(name)) await unlink(path.join(uploadDir(), name)).catch(() => {});
+  }
+}
+
+async function saveProduct(form: FormData, submit: boolean) {
+  const user = await requireUser();
+  const id = str(form, "id") || null;
+  const back = id ? `/dashboard/products/${id}/edit` : "/dashboard/products/new";
+
+  const existing = id ? await db.product.findUnique({ where: { id } }) : null;
+  if (id && (!existing || existing.ownerId !== user.id)) fail("/dashboard", "Товар топилмади");
+  if (existing && !EDITABLE_STATUSES.includes(existing.status)) fail(back, "Бу босқичда товарни таҳрирлаб бўлмайди");
+
+  const fields = readProductFields(form, back, submit);
+
+  const current = parseJsonArray(existing?.images);
+  const removed = new Set(form.getAll("removeImage").map(String));
+  const kept = current.filter((u) => !removed.has(u));
+  const added = await saveImages(
+    form.getAll("images").filter((f): f is File => f instanceof File),
+    9 - kept.length,
+  );
+  const images = [...kept, ...added];
+  if (submit && images.length === 0) {
+    await removeUploads(added);
+    fail(back, "Камида битта сурат юкланг (JPG, PNG ёки WEBP)");
+  }
+
+  const data = { ...fields, images: JSON.stringify(images), status: submit ? "SUBMITTED" : "DRAFT" };
+  const product = existing
+    ? await db.product.update({ where: { id: existing.id }, data })
+    : await db.product.create({ data: { ...data, ownerId: user.id } });
+  await removeUploads(current.filter((u) => removed.has(u)));
+  revalidatePath("/dashboard");
+  redirect(`/dashboard/products/${product.id}`);
+}
+
+export async function submitProduct(form: FormData) {
+  await saveProduct(form, true);
+}
+
+export async function saveProductDraft(form: FormData) {
+  await saveProduct(form, false);
+}
+
+// ---------- Профил ----------
+
+export async function updateProfile(form: FormData) {
+  const user = await requireUser();
+  const back = "/dashboard/profile";
+  const name = str(form, "name");
+  const company = str(form, "company");
+  if (!name || !company) fail(back, "Исм ва корхона номини киритинг");
+  const digits = (k: string) => str(form, k).replace(/\s/g, "");
+  const bankAccount = digits("bankAccount");
+  const bankMfo = digits("bankMfo");
+  const taxId = digits("taxId");
+  const fdaRegistration = digits("fdaRegistration");
+  if (bankAccount && !/^\d{20}$/.test(bankAccount)) fail(back, "Ҳисоб рақами 20 та рақамдан иборат бўлиши керак");
+  if (bankMfo && !/^\d{5}$/.test(bankMfo)) fail(back, "МФО 5 та рақамдан иборат бўлиши керак");
+  if (taxId && !/^(\d{9}|\d{14})$/.test(taxId)) fail(back, "СТИР 9 та, ЖШШИР 14 та рақамдан иборат бўлиши керак");
+  if (fdaRegistration && !/^\d{8,12}$/.test(fdaRegistration)) fail(back, "FDA рўйхат рақами нотўғри");
+  await db.user.update({
+    where: { id: user.id },
     data: {
-      ownerId: user.id,
-      nameUz,
-      descriptionUz,
-      category: str(form, "category") || "Бошқа",
-      brand: str(form, "brand") || null,
-      materials: str(form, "materials") || null,
-      costUzs: Math.round(costUzs!),
-      quantity: Math.round(quantity!),
-      weightKg: weightKg!,
-      lengthCm: num(form, "lengthCm"),
-      widthCm: num(form, "widthCm"),
-      heightCm: num(form, "heightCm"),
-      gtin: gtin || null,
-      images: JSON.stringify(images),
+      name,
+      company,
+      city: str(form, "city") || null,
+      bankName: str(form, "bankName") || null,
+      bankAccount: bankAccount || null,
+      bankMfo: bankMfo || null,
+      taxId: taxId || null,
+      fdaRegistration: fdaRegistration || null,
     },
   });
-  redirect(`/dashboard/products/${product.id}`);
+  revalidatePath(back);
+  redirect(`${back}?ok=1`);
 }
 
 // ---------- Админ ----------
@@ -225,7 +341,7 @@ export async function generateListing(form: FormData) {
   } catch (err) {
     fail(back, err instanceof Error ? err.message : String(err));
   }
-  const rate = Number(process.env.USD_UZS_RATE || 12700);
+  const rate = await getUsdUzsRate();
   const pricing = calculatePricing({ costUzs: p.costUzs, weightKg: p.weightKg, usdUzsRate: rate });
 
   await db.product.update({
@@ -299,7 +415,11 @@ export async function publishListing(form: FormData) {
     fail(back, "Amazon'га юборишдан олдин товарни тасдиқланг");
   }
 
-  const base = process.env.PUBLIC_BASE_URL?.replace(/\/$/, "");
+  const base = (process.env.PUBLIC_BASE_URL ?? "").replace(/\/$/, "");
+  // Amazon суратларни шу манзилдан юклаб олади: ҳақиқий режимда https шарт, акс ҳолда листинг суратсиз кетади
+  if (spApiConfig() && !base.startsWith("https://")) {
+    fail(back, "PUBLIC_BASE_URL https:// билан бошланиши керак (Amazon суратларни шу манзилдан олади)");
+  }
   const result = await putListing(
     {
       sku: p.sku!,
@@ -314,6 +434,7 @@ export async function publishListing(form: FormData) {
       gtin: p.gtin,
       weightKg: p.weightKg,
       imageUrls: base ? parseJsonArray(p.images).map((u) => `${base}${u}`) : [],
+      countryOfOrigin: p.countryOfOrigin,
     },
     { preview },
   );
@@ -350,7 +471,7 @@ export async function syncOrdersAction() {
 export async function createPayout(form: FormData) {
   await requireAdmin();
   const producerId = str(form, "producerId");
-  const rate = Number(process.env.USD_UZS_RATE || 12700);
+  const rate = await getUsdUzsRate();
   await db.$transaction(async (tx) => {
     const items = await tx.orderItem.findMany({ where: unpaidEarningItemsWhere(producerId) });
     if (items.length === 0) return;
@@ -401,4 +522,29 @@ export async function setLanguage(form: FormData) {
     (await cookies()).set(LANG_COOKIE, lang, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
   }
   revalidatePath("/", "layout");
+}
+
+// ---------- Созламалар: USD/UZS курси ----------
+
+export async function saveUsdRate(form: FormData) {
+  await requireAdmin();
+  const rate = num(form, "rate");
+  if (!rate || rate < 1000 || rate > 100000) fail("/admin/settings", "Курс нотўғри");
+  await setUsdUzsRate(rate!, "manual");
+  revalidatePath("/", "layout");
+  redirect("/admin/settings?ok=1");
+}
+
+export async function importCbuRate() {
+  await requireAdmin();
+  let rate: number;
+  try {
+    rate = await fetchCbuUsdRate();
+  } catch (err) {
+    console.error("[fx] CBU:", err);
+    fail("/admin/settings", "Марказий банк курсини юклаб бўлмади. Кейинроқ уриниб кўринг ёки қўлда киритинг");
+  }
+  await setUsdUzsRate(rate!, "cbu");
+  revalidatePath("/", "layout");
+  redirect("/admin/settings?ok=1");
 }

@@ -1,25 +1,29 @@
+import type { User } from "@prisma/client";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getT } from "@/lib/i18n-server";
-import { formatUzs } from "@/lib/i18n";
+import { getLang } from "@/lib/i18n-server";
+import { formatDate, formatUzs, translator } from "@/lib/i18n";
 import { cancelPayout, createPayout, markPayoutPaid } from "@/lib/actions";
 import { unpaidEarningItemsWhere } from "@/lib/sales";
 import { ErrorBox } from "../../ErrorBox";
+import { SubmitButton } from "../../SubmitButton";
+import { getUsdUzsRate } from "@/lib/fx";
 
 export default async function AdminPayouts({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   await requireAdmin();
-  const t = await getT();
+  const lang = await getLang();
+  const t = translator(lang);
   const { error } = await searchParams;
-  const rate = Number(process.env.USD_UZS_RATE || 12700);
+  const rate = await getUsdUzsRate();
 
   const unpaid = await db.orderItem.findMany({
     where: unpaidEarningItemsWhere(),
     include: { product: { include: { owner: true } } },
   });
-  const balances = new Map<string, { company: string; phone: string; usd: number; items: number }>();
+  const balances = new Map<string, { owner: User; usd: number; items: number }>();
   for (const it of unpaid) {
     const owner = it.product!.owner;
-    const b = balances.get(owner.id) ?? { company: owner.company, phone: owner.phone, usd: 0, items: 0 };
+    const b = balances.get(owner.id) ?? { owner, usd: 0, items: 0 };
     b.usd += it.payoutUsd ?? 0;
     b.items += 1;
     balances.set(owner.id, b);
@@ -54,9 +58,10 @@ export default async function AdminPayouts({ searchParams }: { searchParams: Pro
             {[...balances.entries()].map(([producerId, b]) => (
               <tr key={producerId}>
                 <td>
-                  {b.company}
+                  {b.owner.company}
                   <br />
-                  <span className="muted">{b.phone}</span>
+                  <span className="muted">{b.owner.phone}</span>
+                  <BankDetails user={b.owner} t={t} />
                 </td>
                 <td>{b.items}</td>
                 <td>
@@ -67,7 +72,7 @@ export default async function AdminPayouts({ searchParams }: { searchParams: Pro
                 <td>
                   <form action={createPayout}>
                     <input type="hidden" name="producerId" value={producerId} />
-                    <button className="btn" type="submit">{t("Тўлов яратиш")}</button>
+                    <SubmitButton pendingLabel={t("Кутилмоқда…")}>{t("Тўлов яратиш")}</SubmitButton>
                   </form>
                 </td>
               </tr>
@@ -96,8 +101,11 @@ export default async function AdminPayouts({ searchParams }: { searchParams: Pro
           <tbody>
             {payouts.map((p) => (
               <tr key={p.id}>
-                <td>{p.createdAt.toLocaleDateString("ru-RU")}</td>
-                <td>{p.producer.company}</td>
+                <td>{formatDate(p.createdAt, lang)}</td>
+                <td>
+                  {p.producer.company}
+                  <BankDetails user={p.producer} t={t} />
+                </td>
                 <td>
                   <strong>{formatUzs(p.amountUzs, t)}</strong>
                   <br />
@@ -111,7 +119,7 @@ export default async function AdminPayouts({ searchParams }: { searchParams: Pro
                       <span className="badge LISTED">{t("Тўланди")}</span>
                       <br />
                       <span className="muted">
-                        № {p.reference} · {p.paidAt?.toLocaleDateString("ru-RU")}
+                        № {p.reference} · {(p.paidAt ? formatDate(p.paidAt, lang) : "")}
                       </span>
                     </>
                   ) : (
@@ -130,11 +138,11 @@ export default async function AdminPayouts({ searchParams }: { searchParams: Pro
                           required
                           style={{ maxWidth: 200 }}
                         />
-                        <button className="btn" type="submit">{t("Тўланди")}</button>
+                        <SubmitButton pendingLabel={t("Сақланмоқда…")}>{t("Тўланди")}</SubmitButton>
                       </form>
                       <form action={cancelPayout}>
                         <input type="hidden" name="id" value={p.id} />
-                        <button className="btn-link" type="submit">{t("Бекор қилиш")}</button>
+                        <SubmitButton className="btn-link" pendingLabel={t("Кутилмоқда…")}>{t("Бекор қилиш")}</SubmitButton>
                       </form>
                     </div>
                   )}
@@ -149,6 +157,32 @@ export default async function AdminPayouts({ searchParams }: { searchParams: Pro
           </tbody>
         </table>
       </div>
+    </>
+  );
+}
+
+function BankDetails({ user, t }: { user: User; t: (s: string) => string }) {
+  if (!user.bankAccount) {
+    return (
+      <>
+        <br />
+        <span className="badge REJECTED">{t("Банк реквизитлари киритилмаган")}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      <br />
+      <span className="muted">
+        {[
+          user.bankName,
+          user.bankAccount,
+          user.bankMfo ? `${t("МФО")} ${user.bankMfo}` : null,
+          user.taxId ? `${t("СТИР ёки ЖШШИР")} ${user.taxId}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </span>
     </>
   );
 }

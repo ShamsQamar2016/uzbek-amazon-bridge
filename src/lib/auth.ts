@@ -10,6 +10,7 @@ const MAX_AGE = 60 * 60 * 24 * 30; // 30 кун
 function secret(): string {
   const s = process.env.SESSION_SECRET;
   if (!s || s.length < 16) throw new Error("SESSION_SECRET камида 16 белгидан иборат бўлиши керак");
+  if (s === "change-me-to-a-long-random-string") throw new Error(".env.example'даги намунавий SESSION_SECRET'ни алмаштиринг");
   return s;
 }
 
@@ -19,14 +20,22 @@ function sign(value: string): string {
 
 // Cookie: userId.sessionVersion.exp.signature — парол алмашганда sessionVersion ошади
 // ва эски cookie'лар яроқсиз бўлади.
+// HTTPS'да secure. Production'да PUBLIC_BASE_URL берилмаган бўлса ҳам secure (хавфсиз томонга);
+// фақат манзил аниқ http:// бўлса (IP орқали синов) secure'сиз.
+function cookieSecure(): boolean {
+  const base = process.env.PUBLIC_BASE_URL ?? "";
+  if (base.startsWith("https://")) return true;
+  if (base.startsWith("http://")) return false;
+  return process.env.NODE_ENV === "production";
+}
+
 export async function createSession(userId: string, sessionVersion: number) {
   const exp = Math.floor(Date.now() / 1000) + MAX_AGE;
   const payload = `${userId}.${sessionVersion}.${exp}`;
   (await cookies()).set(COOKIE, `${payload}.${sign(payload)}`, {
     httpOnly: true,
     sameSite: "lax",
-    // HTTPS орқали очилса secure; IP манзил орқали HTTP синовида ҳам кириш ишлаши учун
-    secure: (process.env.PUBLIC_BASE_URL ?? "").startsWith("https://"),
+    secure: cookieSecure(),
     path: "/",
     maxAge: MAX_AGE,
   });

@@ -8,19 +8,25 @@ datasource db {
 }
 
 model User {
-  id             String          @id @default(cuid())
-  phone          String          @unique
-  name           String
-  company        String
-  city           String?
-  passwordHash   String
-  role           String          @default("PRODUCER") // PRODUCER | ADMIN
+  id              String          @id @default(cuid())
+  phone           String          @unique
+  name            String
+  company         String
+  city            String?
+  // Тўловлар учун банк реквизитлари (ишлаб чиқарувчи профилида тўлдиради)
+  bankName        String?
+  bankAccount     String? // 20 рақамли ҳисоб рақами
+  bankMfo         String? // 5 рақамли МФО
+  taxId           String? // СТИР (9 рақам) ёки ЖШШИР (14 рақам)
+  fdaRegistration String? // АҚШ FDA озиқ-овқат корхонаси рўйхат рақами (бўлса)
+  passwordHash    String
+  role            String          @default("PRODUCER") // PRODUCER | ADMIN
   // Парол ўзгарганда оширилади: эски сессиялар (бошқа қурилмалардаги) бекор бўлади
-  sessionVersion Int             @default(0)
-  createdAt      DateTime        @default(now())
-  products       Product[]
-  payouts        Payout[]
-  passwordResets PasswordReset[]
+  sessionVersion  Int             @default(0)
+  createdAt       DateTime        @default(now())
+  products        Product[]
+  payouts         Payout[]
+  passwordResets  PasswordReset[]
 }
 
 // Статуслар: DRAFT -> SUBMITTED -> IN_REVIEW -> APPROVED -> LISTED
@@ -46,6 +52,13 @@ model Product {
   heightCm      Float?
   gtin          String? // штрих-код (UPC/EAN), бўлса
   images        String  @default("[]") // JSON: ["/uploads/..."]
+
+  // Озиқ-овқат маҳсулотлари учун (қуруқ мева, зираворлар, чой ...)
+  lotNumber        String?
+  expiryDate       DateTime?
+  countryOfOrigin  String    @default("UZ")
+  allergens        String?
+  containsSulfites Boolean   @default(false)
 
   // Платформа (админ + AI) тайёрлайди
   titleEn       String?

@@ -12,6 +12,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <Link href="/admin/orders">{t("Буюртмалар")}</Link>
         <Link href="/admin/payouts">{t("Тўловлар")}</Link>
         <Link href="/admin/sms">SMS</Link>
+        <Link href="/admin/settings">{t("Созламалар")}</Link>
       </nav>
       {children}
     </>

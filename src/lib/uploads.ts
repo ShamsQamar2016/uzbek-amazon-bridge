@@ -7,10 +7,4 @@ export function uploadDir(): string {
   return path.resolve(process.env.UPLOAD_DIR || "./data/uploads");
 }
 
-export const IMAGE_TYPES: Record<string, string> = {
-  "image/jpeg": ".jpg",
-  "image/png": ".png",
-  "image/webp": ".webp",
-};
-
 export const SAFE_NAME = /^[\w-]+\.(jpg|png|webp)$/;
