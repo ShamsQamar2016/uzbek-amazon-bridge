@@ -2,13 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getT } from "@/lib/i18n-server";
-import { formatUzs } from "@/lib/i18n";
+import { getLang } from "@/lib/i18n-server";
+import { formatDate, formatUzs, translator } from "@/lib/i18n";
 import { calculatePricing } from "@/lib/pricing";
 import { STATUS_LABELS, parseJsonArray } from "@/lib/status";
 import { approveListing, generateListing, publishListing, rejectListing, saveListing } from "@/lib/actions";
 import { aiConfigured } from "@/lib/ai";
 import { ErrorBox } from "../../../ErrorBox";
+import { SubmitButton } from "../../../SubmitButton";
+import { getUsdUzsRate } from "@/lib/fx";
 
 export default async function AdminProduct({
   params,
@@ -18,13 +20,14 @@ export default async function AdminProduct({
   searchParams: Promise<{ error?: string }>;
 }) {
   await requireAdmin();
-  const t = await getT();
+  const lang = await getLang();
+  const t = translator(lang);
   const { id } = await params;
   const { error } = await searchParams;
   const p = await db.product.findUnique({ where: { id }, include: { owner: true } });
   if (!p) notFound();
 
-  const rate = Number(process.env.USD_UZS_RATE || 12700);
+  const rate = await getUsdUzsRate();
   const est = calculatePricing({ costUzs: p.costUzs, weightKg: p.weightKg, usdUzsRate: rate });
   const defaultSku = `UZB-${p.id.slice(-8).toUpperCase()}`;
   const canPublish = p.status === "APPROVED" || p.status === "LISTED";
@@ -63,6 +66,16 @@ export default async function AdminProduct({
             <dt>{t("Ўлчам")}</dt>
             <dd>{[p.lengthCm, p.widthCm, p.heightCm].map((d) => d ?? "?").join(" × ")} {t("см")}</dd>
             <dt>GTIN</dt><dd>{p.gtin || t("йўқ (exemption керак)")}</dd>
+            <dt>{t("Келиб чиқиш мамлакати")}</dt><dd>{p.countryOfOrigin}</dd>
+            {(p.lotNumber || p.expiryDate || p.allergens || p.containsSulfites || p.owner.fdaRegistration) && (
+              <>
+                <dt>{t("Партия / лот рақами")}</dt><dd>{p.lotNumber || "—"}</dd>
+                <dt>{t("Яроқлилик муддати")}</dt><dd>{p.expiryDate ? formatDate(p.expiryDate, lang) : "—"}</dd>
+                <dt>{t("Аллергенлар")}</dt><dd>{p.allergens || "—"}</dd>
+                <dt>{t("Сульфит")}</dt><dd>{p.containsSulfites ? t("бор") : t("йўқ")}</dd>
+                <dt>{t("FDA рўйхат рақами")}</dt><dd>{p.owner.fdaRegistration || t("йўқ")}</dd>
+              </>
+            )}
           </dl>
         </div>
         <div className="card">
@@ -78,9 +91,9 @@ export default async function AdminProduct({
           </dl>
           <form action={generateListing} style={{ marginTop: 20 }}>
             <input type="hidden" name="id" value={p.id} />
-            <button className="btn" type="submit" disabled={!aiConfigured()}>
+            <SubmitButton disabled={!aiConfigured()} pendingLabel={t("AI листинг тайёрламоқда…")}>
               {p.titleEn ? t("AI билан қайта яратиш") : t("AI билан инглизча листинг яратиш")}
-            </button>
+            </SubmitButton>
           </form>
         </div>
       </div>
@@ -127,9 +140,15 @@ export default async function AdminProduct({
           <textarea id="adminNote" name="adminNote" defaultValue={p.adminNote ?? ""} style={{ minHeight: 70 }} />
         </div>
         <div className="actions">
-          <button className="btn secondary" type="submit">{t("Сақлаш")}</button>
-          <button className="btn" type="submit" formAction={approveListing}>{t("Сақлаш ва тасдиқлаш")}</button>
-          <button className="btn danger" type="submit" formAction={rejectListing}>{t("Рад этиш")}</button>
+          <SubmitButton className="btn secondary" formAction={saveListing} pendingLabel={t("Сақланмоқда…")}>
+            {t("Сақлаш")}
+          </SubmitButton>
+          <SubmitButton formAction={approveListing} pendingLabel={t("Сақланмоқда…")}>
+            {t("Сақлаш ва тасдиқлаш")}
+          </SubmitButton>
+          <SubmitButton className="btn danger" formAction={rejectListing} pendingLabel={t("Сақланмоқда…")}>
+            {t("Рад этиш")}
+          </SubmitButton>
         </div>
       </form>
 
@@ -142,11 +161,11 @@ export default async function AdminProduct({
           <form action={publishListing}>
             <input type="hidden" name="id" value={p.id} />
             <input type="hidden" name="mode" value="preview" />
-            <button className="btn secondary" type="submit">{t("Текшириш")}</button>
+            <SubmitButton className="btn secondary" pendingLabel={t("Кутилмоқда…")}>{t("Текшириш")}</SubmitButton>
           </form>
           <form action={publishListing}>
             <input type="hidden" name="id" value={p.id} />
-            <button className="btn" type="submit" disabled={!canPublish}>{t("Amazon'га жойлаш")}</button>
+            <SubmitButton disabled={!canPublish} pendingLabel={t("Юборилмоқда…")}>{t("Amazon'га жойлаш")}</SubmitButton>
           </form>
         </div>
         {p.amazonStatus && (

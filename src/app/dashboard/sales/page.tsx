@@ -1,13 +1,15 @@
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getT } from "@/lib/i18n-server";
-import { formatUzs } from "@/lib/i18n";
+import { getLang } from "@/lib/i18n-server";
+import { formatDate, formatUzs, translator } from "@/lib/i18n";
 import { unpaidEarningItemsWhere } from "@/lib/sales";
+import { getUsdUzsRate } from "@/lib/fx";
 
 export default async function SalesPage() {
   const user = await requireUser();
-  const t = await getT();
-  const rate = Number(process.env.USD_UZS_RATE || 12700);
+  const lang = await getLang();
+  const t = translator(lang);
+  const rate = await getUsdUzsRate();
 
   const [items, unpaid, payouts] = await Promise.all([
     db.orderItem.findMany({
@@ -64,7 +66,7 @@ export default async function SalesPage() {
           <tbody>
             {items.map((i) => (
               <tr key={i.id}>
-                <td>{i.order.purchaseDate.toLocaleDateString("ru-RU")}</td>
+                <td>{formatDate(i.order.purchaseDate, lang)}</td>
                 <td>{i.product?.nameUz}</td>
                 <td>{i.quantity}</td>
                 <td>{i.payoutUsd != null ? formatUzs(Math.round(i.payoutUsd * rate), t) : "—"}</td>
@@ -103,12 +105,12 @@ export default async function SalesPage() {
           <tbody>
             {payouts.map((p) => (
               <tr key={p.id}>
-                <td>{p.createdAt.toLocaleDateString("ru-RU")}</td>
+                <td>{formatDate(p.createdAt, lang)}</td>
                 <td>{formatUzs(p.amountUzs, t)}</td>
                 <td>
                   {p.status === "PAID" ? (
                     <span className="badge LISTED">
-                      {t("Тўланди")} {p.paidAt?.toLocaleDateString("ru-RU")}
+                      {t("Тўланди")} {(p.paidAt ? formatDate(p.paidAt, lang) : "")}
                     </span>
                   ) : (
                     <span className="badge IN_REVIEW">{t("Кутилмоқда")}</span>

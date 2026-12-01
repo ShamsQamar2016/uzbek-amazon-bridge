@@ -3,6 +3,7 @@ import { register } from "@/lib/actions";
 import { getT } from "@/lib/i18n-server";
 import { ErrorBox } from "../ErrorBox";
 import { NewPasswordFields } from "../PasswordField";
+import { SubmitButton } from "../SubmitButton";
 
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -35,7 +36,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
           minHint={t("камида 8 белги")}
           mismatchText={t("Пароллар бир хил эмас")}
         />
-        <button className="btn" type="submit">{t("Рўйхатдан ўтиш")}</button>
+        <SubmitButton pendingLabel={t("Кутилмоқда…")}>{t("Рўйхатдан ўтиш")}</SubmitButton>
       </form>
       <p className="muted">
         {t("Ҳисобингиз борми?")} <Link href="/login">{t("Кириш")}</Link>

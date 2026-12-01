@@ -1,9 +1,10 @@
 import { getLang } from "@/lib/i18n-server";
 import { translator } from "@/lib/i18n";
 import { Calculator } from "./Calculator";
+import { getUsdUzsRate } from "@/lib/fx";
 
 export default async function CalculatorPage() {
-  const rate = Number(process.env.USD_UZS_RATE || 12700);
+  const rate = await getUsdUzsRate();
   const lang = await getLang();
   const t = translator(lang);
   return (

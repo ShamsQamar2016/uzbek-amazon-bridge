@@ -1,11 +1,13 @@
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getT } from "@/lib/i18n-server";
+import { getLang } from "@/lib/i18n-server";
+import { formatDateTime, translator } from "@/lib/i18n";
 import { smsConfigured } from "@/lib/sms";
 
 export default async function AdminSms() {
   await requireAdmin();
-  const t = await getT();
+  const lang = await getLang();
+  const t = translator(lang);
   const configured = smsConfigured();
   const resets = await db.passwordReset.findMany({
     where: { createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } },
@@ -46,7 +48,7 @@ export default async function AdminSms() {
                   : { cls: "IN_REVIEW", label: t("Фаол") };
               return (
                 <tr key={r.id}>
-                  <td>{r.createdAt.toLocaleString("ru-RU")}</td>
+                  <td>{formatDateTime(r.createdAt, lang)}</td>
                   <td>
                     {r.user.name} · {r.user.company}
                     <br />

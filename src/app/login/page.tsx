@@ -3,6 +3,7 @@ import { login } from "@/lib/actions";
 import { getT } from "@/lib/i18n-server";
 import { ErrorBox } from "../ErrorBox";
 import { PasswordField } from "../PasswordField";
+import { SubmitButton } from "../SubmitButton";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -25,7 +26,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             labels={{ show: t("Паролни кўрсатиш"), hide: t("Паролни яшириш") }}
           />
         </div>
-        <button className="btn" type="submit">{t("Кириш")}</button>
+        <SubmitButton pendingLabel={t("Кутилмоқда…")}>{t("Кириш")}</SubmitButton>
       </form>
       <p>
         <Link href="/forgot">{t("Паролни унутдингизми?")}</Link>

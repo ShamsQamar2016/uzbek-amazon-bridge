@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requestPasswordReset } from "@/lib/actions";
 import { getT } from "@/lib/i18n-server";
 import { ErrorBox } from "../ErrorBox";
+import { SubmitButton } from "../SubmitButton";
 
 export default async function ForgotPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -18,7 +19,7 @@ export default async function ForgotPage({ searchParams }: { searchParams: Promi
           <label htmlFor="phone">{t("Телефон рақам")}</label>
           <input id="phone" name="phone" type="tel" autoComplete="tel" placeholder="+998 90 123 45 67" required />
         </div>
-        <button className="btn" type="submit">{t("Код юбориш")}</button>
+        <SubmitButton pendingLabel={t("Юборилмоқда…")}>{t("Код юбориш")}</SubmitButton>
       </form>
       <p className="muted">
         <Link href="/login">← {t("Киришга қайтиш")}</Link>

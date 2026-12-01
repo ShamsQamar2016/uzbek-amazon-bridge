@@ -4,6 +4,7 @@ import { requestPasswordReset, resetPassword } from "@/lib/actions";
 import { getT } from "@/lib/i18n-server";
 import { ErrorBox } from "../ErrorBox";
 import { NewPasswordFields } from "../PasswordField";
+import { SubmitButton } from "../SubmitButton";
 
 export default async function ResetPage({
   searchParams,
@@ -45,12 +46,12 @@ export default async function ResetPage({
           minHint={t("камида 8 белги")}
           mismatchText={t("Пароллар бир хил эмас")}
         />
-        <button className="btn" type="submit">{t("Паролни сақлаш")}</button>
+        <SubmitButton pendingLabel={t("Сақланмоқда…")}>{t("Паролни сақлаш")}</SubmitButton>
       </form>
       <form action={requestPasswordReset} className="actions" style={{ marginTop: 12, alignItems: "center" }}>
         <input type="hidden" name="phone" value={phone} />
         <span className="muted">{t("Код келмадими?")}</span>
-        <button className="btn-link" type="submit">{t("Қайта юбориш")}</button>
+        <SubmitButton className="btn-link" pendingLabel={t("Юборилмоқда…")}>{t("Қайта юбориш")}</SubmitButton>
       </form>
       <p className="muted">
         <Link href="/forgot">{t("Бошқа рақам киритиш")}</Link>

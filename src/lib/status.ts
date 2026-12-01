@@ -20,6 +20,9 @@ export const CATEGORIES = [
   "Бошқа",
 ];
 
+/** Озиқ-овқат категориялари: FDA майдонлари автоматик очилади. */
+export const FOOD_CATEGORIES = ["Қуруқ мевалар ва ёнғоқ", "Зираворлар ва чой"];
+
 export function parseJsonArray(s: string | null | undefined): string[] {
   if (!s) return [];
   try {

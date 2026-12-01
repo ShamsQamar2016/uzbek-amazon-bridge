@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getT } from "@/lib/i18n-server";
+import { getLang } from "@/lib/i18n-server";
+import { formatDate, formatDateTime, translator } from "@/lib/i18n";
 import { syncOrdersAction } from "@/lib/actions";
 import { spApiConfig } from "@/lib/amazon/spapi";
 import { EARNING_ORDER_STATUSES } from "@/lib/pricing";
 import { ErrorBox } from "../../ErrorBox";
+import { SubmitButton } from "../../SubmitButton";
 
 export default async function AdminOrders({
   searchParams,
@@ -13,7 +15,8 @@ export default async function AdminOrders({
   searchParams: Promise<{ error?: string; synced?: string }>;
 }) {
   await requireAdmin();
-  const t = await getT();
+  const lang = await getLang();
+  const t = translator(lang);
   const { error, synced } = await searchParams;
   const orders = await db.order.findMany({
     include: { items: { include: { product: { include: { owner: true } } } } },
@@ -38,11 +41,11 @@ export default async function AdminOrders({
       )}
       <div className="actions" style={{ alignItems: "center", marginBottom: 16 }}>
         <form action={syncOrdersAction}>
-          <button className="btn" type="submit">{t("Amazon'дан синхронлаш")}</button>
+          <SubmitButton pendingLabel={t("Кутилмоқда…")}>{t("Amazon'дан синхронлаш")}</SubmitButton>
         </form>
         {last && (
           <span className="muted">
-            {t("Охирги синхронлаш")}: {new Date(last.value).toLocaleString("ru-RU")}
+            {t("Охирги синхронлаш")}: {formatDateTime(new Date(last.value), lang)}
           </span>
         )}
       </div>
@@ -67,7 +70,7 @@ export default async function AdminOrders({
                     {idx === 0 ? o.amazonOrderId : ""}
                     {idx === 0 && o.mock && <> <span className="badge">MOCK</span></>}
                   </td>
-                  <td>{idx === 0 ? o.purchaseDate.toLocaleDateString("ru-RU") : ""}</td>
+                  <td>{idx === 0 ? formatDate(o.purchaseDate, lang) : ""}</td>
                   <td>
                     {idx === 0 && (
                       <span className={`badge ${EARNING_ORDER_STATUSES.includes(o.status) ? "LISTED" : ""}`}>

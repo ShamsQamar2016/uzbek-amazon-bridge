@@ -30,3 +30,15 @@ export function translator(lang: Lang): T {
 export function formatUzs(n: number, t: T) {
   return `${n.toLocaleString(NUMBER_LOCALE)} ${t("сўм")}`;
 }
+
+const DATE_LOCALE: Record<Lang, string> = { cyrl: "uz-Cyrl-UZ", latn: "uz-Latn-UZ", ru: "ru-RU" };
+// Сервер Тошкент вақтида кўрсатсин (Render серверлари UTC'да)
+const TZ = "Asia/Tashkent";
+
+export function formatDate(d: Date, lang: Lang) {
+  return d.toLocaleDateString(DATE_LOCALE[lang], { timeZone: TZ });
+}
+
+export function formatDateTime(d: Date, lang: Lang) {
+  return d.toLocaleString(DATE_LOCALE[lang], { timeZone: TZ, dateStyle: "short", timeStyle: "short" });
+}

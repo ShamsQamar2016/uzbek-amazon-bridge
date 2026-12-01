@@ -1,22 +1,28 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getT } from "@/lib/i18n-server";
-import { formatUzs } from "@/lib/i18n";
-import { calculatePricing } from "@/lib/pricing";
+import { getLang } from "@/lib/i18n-server";
+import { formatDate, formatUzs, translator } from "@/lib/i18n";
+import { calculatePricing, payoutForSale } from "@/lib/pricing";
 import { STATUS_LABELS, parseJsonArray } from "@/lib/status";
+import { getUsdUzsRate } from "@/lib/fx";
 
 const STEPS = ["SUBMITTED", "IN_REVIEW", "APPROVED", "LISTED"];
 
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
-  const t = await getT();
+  const lang = await getLang();
+  const t = translator(lang);
   const { id } = await params;
   const p = await db.product.findUnique({ where: { id } });
   if (!p || (p.ownerId !== user.id && user.role !== "ADMIN")) notFound();
 
-  const rate = Number(process.env.USD_UZS_RATE || 12700);
+  const rate = await getUsdUzsRate();
   const est = calculatePricing({ costUzs: p.costUzs, weightKg: p.weightKg, usdUzsRate: rate });
+  // Админ белгилаган нарх бўлса шу бўйича, бўлмаса тавсия нарх бўйича
+  const salePrice = p.priceUsd ?? est.recommendedPriceUsd;
+  const payoutUzs = Math.round(payoutForSale({ itemPriceUsd: salePrice, quantity: 1, weightKg: p.weightKg }) * rate);
   const current = STEPS.indexOf(p.status);
 
   return (
@@ -27,6 +33,16 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
       </p>
 
       {p.status === "REJECTED" && p.adminNote && <div className="alert error">{p.adminNote}</div>}
+      {p.status === "DRAFT" && (
+        <div className="alert warn">{t("Бу қоралама: у ҳали кўриб чиқишга юборилмаган.")}</div>
+      )}
+      {p.ownerId === user.id && ["DRAFT", "SUBMITTED", "REJECTED"].includes(p.status) && (
+        <p>
+          <Link href={`/dashboard/products/${p.id}/edit`} className="btn secondary">
+            {p.status === "REJECTED" ? t("Тузатиб қайта юбориш") : t("Таҳрирлаш")}
+          </Link>
+        </p>
+      )}
 
       <div className="grid">
         <div className="card">
@@ -41,9 +57,9 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           <h2 style={{ marginTop: 0 }}>{t("Тахминий ҳисоб")}</h2>
           <dl className="kv">
             <dt>{t("Amazon нархи")}</dt>
-            <dd>${(p.priceUsd ?? est.recommendedPriceUsd).toFixed(2)}</dd>
+            <dd>${salePrice.toFixed(2)}</dd>
             <dt>{t("Сизга (бир дона)")}</dt>
-            <dd>{formatUzs(est.producerPayoutUzs, t)}</dd>
+            <dd>{formatUzs(payoutUzs, t)}</dd>
             <dt>{t("Миқдор")}</dt>
             <dd>{p.quantity} {t("дона")}</dd>
           </dl>
@@ -69,6 +85,18 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           <dd>{p.weightKg} {t("кг")}</dd>
           <dt>{t("Штрих-код")}</dt>
           <dd>{p.gtin || "—"}</dd>
+          {(p.lotNumber || p.expiryDate || p.allergens || p.containsSulfites) && (
+            <>
+              <dt>{t("Партия / лот рақами")}</dt>
+              <dd>{p.lotNumber || "—"}</dd>
+              <dt>{t("Яроқлилик муддати")}</dt>
+              <dd>{p.expiryDate ? formatDate(p.expiryDate, lang) : "—"}</dd>
+              <dt>{t("Аллергенлар")}</dt>
+              <dd>{p.allergens || "—"}</dd>
+              <dt>{t("Сульфит")}</dt>
+              <dd>{p.containsSulfites ? t("бор") : t("йўқ")}</dd>
+            </>
+          )}
         </dl>
       </div>
 

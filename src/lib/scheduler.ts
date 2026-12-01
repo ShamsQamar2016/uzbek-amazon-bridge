@@ -23,3 +23,21 @@ export function startOrderSyncScheduler(minutes: number) {
   setInterval(tick, minutes * 60_000).unref();
   console.log(`[order-sync] every ${minutes} min`);
 }
+
+/** Курсни Марказий банкдан ҳар 12 соатда янгилайди (админ қўлда киритган бўлса тегмайди). */
+export function startRateScheduler() {
+  const tick = async () => {
+    try {
+      const { getUsdUzsRateInfo, fetchCbuUsdRate, setUsdUzsRate } = await import("./fx");
+      const info = await getUsdUzsRateInfo();
+      if (info.source === "manual") return;
+      const rate = await fetchCbuUsdRate();
+      await setUsdUzsRate(rate, "cbu");
+      console.log(`[fx] CBU USD rate: ${rate}`);
+    } catch (err) {
+      console.error("[fx] auto update failed:", err);
+    }
+  };
+  setTimeout(tick, 60_000);
+  setInterval(tick, 12 * 3600_000).unref();
+}
