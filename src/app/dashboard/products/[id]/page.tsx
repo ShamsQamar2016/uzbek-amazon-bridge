@@ -7,6 +7,8 @@ import { formatDate, formatUzs, translator } from "@/lib/i18n";
 import { calculatePricing, payoutForSale } from "@/lib/pricing";
 import { STATUS_LABELS, parseJsonArray } from "@/lib/status";
 import { getUsdUzsRate } from "@/lib/fx";
+import { getDutySettings } from "@/lib/duties-server";
+import { dutyParams } from "@/lib/duties";
 
 const STEPS = ["SUBMITTED", "IN_REVIEW", "APPROVED", "LISTED"];
 
@@ -19,10 +21,11 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   if (!p || (p.ownerId !== user.id && user.role !== "ADMIN")) notFound();
 
   const rate = await getUsdUzsRate();
-  const est = calculatePricing({ costUzs: p.costUzs, weightKg: p.weightKg, usdUzsRate: rate });
+  const duties = await getDutySettings();
+  const est = calculatePricing({ costUzs: p.costUzs, weightKg: p.weightKg, usdUzsRate: rate, ...dutyParams(duties, p.category) });
   // Админ белгилаган нарх бўлса шу бўйича, бўлмаса тавсия нарх бўйича
   const salePrice = p.priceUsd ?? est.recommendedPriceUsd;
-  const payoutUzs = Math.round(payoutForSale({ itemPriceUsd: salePrice, quantity: 1, weightKg: p.weightKg }) * rate);
+  const payoutUzs = Math.round(payoutForSale({ itemPriceUsd: salePrice, quantity: 1, weightKg: p.weightKg, dutyPerUnitUsd: est.dutyUsd }) * rate);
   const current = STEPS.indexOf(p.status);
 
   return (

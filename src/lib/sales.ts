@@ -3,6 +3,8 @@ import { db } from "./db";
 import { spApiConfig, sleep } from "./amazon/spapi";
 import { fetchOrderItems, fetchOrdersUpdatedSince } from "./amazon/orders";
 import { EARNING_ORDER_STATUSES, payoutForSale } from "./pricing";
+import { getDutySettings, productDutyUsd } from "./duties-server";
+import { getUsdUzsRate } from "./fx";
 
 const SYNC_KEY = "orders.lastUpdatedAfter";
 
@@ -27,6 +29,7 @@ export async function syncOrders(): Promise<SyncResult> {
   const startedAt = new Date(Date.now() - 2 * 60 * 1000); // Amazon LastUpdatedAfter ҳозирдан 2 дақиқа олдин бўлиши керак
 
   const orders = await fetchOrdersUpdatedSince(cfg, since);
+  const [rate, duties] = await Promise.all([getUsdUzsRate(), getDutySettings()]);
   const unmatched = new Set<string>();
   let itemCount = 0;
 
@@ -56,7 +59,12 @@ export async function syncOrders(): Promise<SyncResult> {
       if (!product) unmatched.add(sku || it.OrderItemId);
       const price = Number(it.ItemPrice?.Amount ?? 0);
       const payoutUsd = product
-        ? payoutForSale({ itemPriceUsd: price, quantity: it.QuantityOrdered, weightKg: product.weightKg })
+        ? payoutForSale({
+            itemPriceUsd: price,
+            quantity: it.QuantityOrdered,
+            weightKg: product.weightKg,
+            dutyPerUnitUsd: productDutyUsd(product, rate, duties),
+          })
         : null;
 
       const existing = await db.orderItem.findUnique({ where: { amazonItemId: it.OrderItemId } });
@@ -108,7 +116,12 @@ async function createMockOrder(): Promise<SyncResult> {
           productId: p.id,
           quantity: qty,
           itemPriceUsd: price,
-          payoutUsd: payoutForSale({ itemPriceUsd: price, quantity: qty, weightKg: p.weightKg }),
+          payoutUsd: payoutForSale({
+            itemPriceUsd: price,
+            quantity: qty,
+            weightKg: p.weightKg,
+            dutyPerUnitUsd: productDutyUsd(p, await getUsdUzsRate(), await getDutySettings()),
+          }),
         },
       },
     },

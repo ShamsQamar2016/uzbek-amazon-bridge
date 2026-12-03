@@ -6,15 +6,38 @@ import { type Lang, formatUzs, translator } from "@/lib/i18n";
 
 const fmtUsd = (n: number) => `$${n.toFixed(2)}`;
 
-export function Calculator({ defaultRate, lang }: { defaultRate: number; lang: Lang }) {
+export interface CategoryDuty {
+  name: string;
+  hts: string;
+  dutyRate: number;
+  dutyPerKgUsd: number;
+}
+
+export function Calculator({
+  defaultRate,
+  lang,
+  categories,
+}: {
+  defaultRate: number;
+  lang: Lang;
+  categories: CategoryDuty[];
+}) {
   const t = translator(lang);
+  const [category, setCategory] = useState(categories[0]?.name ?? "");
+  const duty = categories.find((c) => c.name === category);
   const [costUzs, setCost] = useState(150000);
   const [weightKg, setWeight] = useState(0.5);
   const [rate, setRate] = useState(defaultRate);
 
   let r: ReturnType<typeof calculatePricing> | null = null;
   try {
-    if (costUzs > 0 && weightKg > 0 && rate > 0) r = calculatePricing({ costUzs, weightKg, usdUzsRate: rate });
+    if (costUzs > 0 && weightKg > 0 && rate > 0) r = calculatePricing({
+        costUzs,
+        weightKg,
+        usdUzsRate: rate,
+        dutyRate: duty?.dutyRate,
+        dutyPerKgUsd: duty?.dutyPerKgUsd,
+      });
   } catch {
     r = null;
   }
@@ -22,6 +45,14 @@ export function Calculator({ defaultRate, lang }: { defaultRate: number; lang: L
   return (
     <div className="grid">
       <div className="card stack">
+        <div>
+          <label htmlFor="category">{t("Категория")}</label>
+          <select id="category" value={category} onChange={(e) => setCategory(e.target.value)}>
+            {categories.map((c) => (
+              <option key={c.name} value={c.name}>{t(c.name)}</option>
+            ))}
+          </select>
+        </div>
         <div>
           <label htmlFor="cost">
             {t("Бир дона таннархи")} <span className="hint">({t("сўм")})</span>
@@ -59,6 +90,17 @@ export function Calculator({ defaultRate, lang }: { defaultRate: number; lang: L
             <dd>−{fmtUsd(r.fbaFeeUsd)}</dd>
             <dt>{t("АҚШга етказиш")}</dt>
             <dd>−{fmtUsd(r.shippingUsd)}</dd>
+            <dt>
+              {t("АҚШ божи")}
+              {duty && (
+                <span className="hint">
+                  {" "}
+                  ({duty.hts ? `${duty.hts}, ` : ""}
+                  {Math.round(duty.dutyRate * 1000) / 10}%{duty.dutyPerKgUsd ? ` + $${duty.dutyPerKgUsd}/${t("кг")}` : ""})
+                </span>
+              )}
+            </dt>
+            <dd>−{fmtUsd(r.dutyUsd)}</dd>
             <dt>{t("Платформа улуши")} (10%)</dt>
             <dd>−{fmtUsd(r.platformFeeUsd)}</dd>
             <dt>{t("Сизга тўланади")}</dt>
