@@ -16,6 +16,7 @@
     "@anthropic-ai/sdk": "^1.14.0",
     "@prisma/client": "^6.16.2",
     "bcryptjs": "^3.0.2",
+    "bwip-js": "^4.11.4",
     "next": "^15.5.29",
     "prisma": "^6.16.2",
     "react": "^19.1.10",

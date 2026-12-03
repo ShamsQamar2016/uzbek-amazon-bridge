@@ -52,6 +52,12 @@ services:
         sync: false
       - key: SPAPI_SELLER_ID
         sync: false
+      - key: COMPANY_LEGAL_NAME # божхона инвойси учун: компания номи
+        sync: false
+      - key: COMPANY_ADDRESS
+        sync: false
+      - key: COMPANY_PHONE
+        sync: false
       - key: ESKIZ_EMAIL # SMS (паролни тиклаш). Бўш қолса — синов режими, код админ панелида
         sync: false
       - key: ESKIZ_PASSWORD

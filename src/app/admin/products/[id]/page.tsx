@@ -145,6 +145,12 @@ export default async function AdminProduct({
             <label htmlFor="sku">SKU</label>
             <input id="sku" name="sku" defaultValue={p.sku ?? defaultSku} />
           </div>
+          <div>
+            <label htmlFor="fnsku">
+              FNSKU <span className="hint">({t("Amazon беради, X00...")})</span>
+            </label>
+            <input id="fnsku" name="fnsku" defaultValue={p.fnsku ?? ""} placeholder="X001ABCDEF" maxLength={10} />
+          </div>
         </div>
         <div>
           <label htmlFor="adminNote">
