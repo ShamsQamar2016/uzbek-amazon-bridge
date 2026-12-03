@@ -20,6 +20,15 @@ export const CATEGORIES = [
   "Бошқа",
 ];
 
+/** Юк ҳолатлари (тартиб бўйича). */
+export const SHIPMENT_STATUS_LABELS: Record<string, string> = {
+  PREPARING: "Тошкентда тайёрланмоқда",
+  IN_TRANSIT: "Йўлда",
+  AT_PREP_CENTER: "Prep center'да",
+  SENT_TO_AMAZON: "Amazon'га юборилди",
+  RECEIVED: "Amazon қабул қилди",
+};
+
 /** Озиқ-овқат категориялари: FDA майдонлари автоматик очилади. */
 export const FOOD_CATEGORIES = ["Қуруқ мевалар ва ёнғоқ", "Зираворлар ва чой"];
 

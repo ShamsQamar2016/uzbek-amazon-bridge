@@ -68,6 +68,7 @@ model Product {
   productType   String? // Amazon product type, масалан HOME_BED_AND_BATH
   priceUsd      Float?
   sku           String? @unique
+  fnsku         String? // Amazon FBA штрих-коди (X00...), ёрлиқлар учун
 
   // Amazon билан алоқа
   amazonStatus   String? // VALIDATED | ACCEPTED | INVALID | ERROR
@@ -76,8 +77,9 @@ model Product {
 
   orderItems OrderItem[]
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  shipmentItems ShipmentItem[]
 }
 
 // Amazon буюртмалари (Orders API орқали синхронланади)
@@ -141,4 +143,34 @@ model PasswordReset {
   createdAt DateTime  @default(now())
 
   @@index([userId, createdAt])
+}
+
+// Тошкентдан АҚШга юк (prep center орқали Amazon FBA'га)
+// Ҳолатлар: PREPARING -> IN_TRANSIT -> AT_PREP_CENTER -> SENT_TO_AMAZON -> RECEIVED
+model Shipment {
+  id               String         @id @default(cuid())
+  name             String
+  status           String         @default("PREPARING")
+  carrier          String? // DHL, FedEx, UPS, экспедитор
+  trackingNumber   String?
+  destination      String? // prep center номи ва манзили
+  amazonShipmentId String? // FBA... рақами
+  notes            String?
+  shippedAt        DateTime?
+  arrivedAt        DateTime?
+  receivedAt       DateTime?
+  items            ShipmentItem[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+}
+
+model ShipmentItem {
+  id         String   @id @default(cuid())
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  shipmentId String
+  product    Product  @relation(fields: [productId], references: [id])
+  productId  String
+  quantity   Int
+
+  @@unique([shipmentId, productId])
 }

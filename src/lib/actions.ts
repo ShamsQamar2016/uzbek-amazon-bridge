@@ -14,6 +14,7 @@ import { aiConfigured, draftListing } from "./ai";
 import { putListing, spApiConfig } from "./amazon/spapi";
 import { calculatePricing } from "./pricing";
 import { CATEGORIES, parseJsonArray } from "./status";
+import { SHIPMENT_FLOW, normalizeFnsku } from "./shipments";
 import { SAFE_NAME, uploadDir } from "./uploads";
 import { detectImageType } from "./image-check";
 import { loginByIp, loginByPhone } from "./rate-limit";
@@ -390,6 +391,9 @@ async function persistListing(form: FormData, status?: "APPROVED" | "REJECTED") 
     .filter(Boolean);
   const sku = str(form, "sku") || null;
   if (sku && (await db.product.findFirst({ where: { sku, NOT: { id } } }))) fail(back, "Бу SKU бошқа товарда бор");
+  const fnskuRaw = str(form, "fnsku");
+  const fnsku = fnskuRaw ? normalizeFnsku(fnskuRaw) : null;
+  if (fnskuRaw && !fnsku) fail(back, "FNSKU 10 та лотин ҳарфи ва рақамдан иборат бўлиши керак (масалан X001ABCDEF)");
 
   await db.product.update({
     where: { id },
@@ -401,6 +405,7 @@ async function persistListing(form: FormData, status?: "APPROVED" | "REJECTED") 
       productType: str(form, "productType") || null,
       priceUsd: num(form, "priceUsd"),
       sku,
+      fnsku,
       adminNote: str(form, "adminNote") || null,
       ...(status && { status }),
     },
@@ -580,4 +585,118 @@ export async function saveDuties(form: FormData) {
   await saveDutySettings(settings);
   revalidatePath("/", "layout");
   redirect(`${back}?ok=duties`);
+}
+
+// ---------- Юклар ----------
+
+const shipmentBack = (id: string) => `/admin/shipments/${id}`;
+
+async function preparingShipment(id: string) {
+  const sh = await db.shipment.findUnique({ where: { id } });
+  if (!sh) fail("/admin/shipments", "Юк топилмади");
+  if (sh!.status !== "PREPARING") fail(shipmentBack(id), "Юк жўнатилган: таркибини ўзгартириб бўлмайди");
+  return sh!;
+}
+
+export async function createShipment(form: FormData) {
+  await requireAdmin();
+  const name = str(form, "name");
+  if (!name) fail("/admin/shipments", "Юк номини киритинг");
+  const sh = await db.shipment.create({
+    data: { name, carrier: str(form, "carrier") || null, destination: str(form, "destination") || null },
+  });
+  redirect(shipmentBack(sh.id));
+}
+
+export async function updateShipment(form: FormData) {
+  await requireAdmin();
+  const id = str(form, "id");
+  const name = str(form, "name");
+  if (!name) fail(shipmentBack(id), "Юк номини киритинг");
+  await db.shipment.update({
+    where: { id },
+    data: {
+      name,
+      carrier: str(form, "carrier") || null,
+      trackingNumber: str(form, "trackingNumber") || null,
+      destination: str(form, "destination") || null,
+      amazonShipmentId: str(form, "amazonShipmentId") || null,
+      notes: str(form, "notes") || null,
+    },
+  });
+  revalidatePath(shipmentBack(id));
+  redirect(`${shipmentBack(id)}?ok=1`);
+}
+
+export async function addShipmentItem(form: FormData) {
+  await requireAdmin();
+  const id = str(form, "shipmentId");
+  await preparingShipment(id);
+  const productId = str(form, "productId");
+  const quantity = Math.round(num(form, "quantity") ?? 0);
+  if (!productId || quantity <= 0) fail(shipmentBack(id), "Товар ва миқдорни танланг");
+  const product = await db.product.findUnique({ where: { id: productId } });
+  if (!product || !["APPROVED", "LISTED"].includes(product.status)) {
+    fail(shipmentBack(id), "Юкка фақат тасдиқланган товар қўшилади");
+  }
+  await db.shipmentItem.upsert({
+    where: { shipmentId_productId: { shipmentId: id, productId } },
+    create: { shipmentId: id, productId, quantity },
+    update: { quantity: { increment: quantity } },
+  });
+  revalidatePath(shipmentBack(id));
+  redirect(shipmentBack(id));
+}
+
+export async function removeShipmentItem(form: FormData) {
+  await requireAdmin();
+  const id = str(form, "shipmentId");
+  await preparingShipment(id);
+  await db.shipmentItem.deleteMany({ where: { id: str(form, "itemId"), shipmentId: id } });
+  revalidatePath(shipmentBack(id));
+  redirect(shipmentBack(id));
+}
+
+export async function deleteShipment(form: FormData) {
+  await requireAdmin();
+  const id = str(form, "id");
+  await preparingShipment(id);
+  await db.shipment.delete({ where: { id } });
+  revalidatePath("/admin/shipments");
+  redirect("/admin/shipments");
+}
+
+export async function setShipmentStatus(form: FormData) {
+  await requireAdmin();
+  const id = str(form, "id");
+  const status = str(form, "status");
+  const sh = await db.shipment.findUnique({ where: { id }, include: { items: { include: { product: true } } } });
+  if (!sh) fail("/admin/shipments", "Юк топилмади");
+  const from = SHIPMENT_FLOW.indexOf(sh!.status as (typeof SHIPMENT_FLOW)[number]);
+  const to = SHIPMENT_FLOW.indexOf(status as (typeof SHIPMENT_FLOW)[number]);
+  if (to < 0 || Math.abs(to - from) !== 1) fail(shipmentBack(id), "Ҳолатни фақат бир қадам ўзгартириш мумкин");
+
+  if (sh!.status === "PREPARING" && to > from) {
+    if (sh!.items.length === 0) fail(shipmentBack(id), "Юк бўш: аввал товар қўшинг");
+    const missing = sh!.items.filter((i) => !i.product.fnsku).map((i) => i.product.nameUz);
+    // Amazon ёрлиқлари Тошкентда ёпиштирилади: FNSKU'сиз товар жўнатилмайди
+    if (missing.length) fail(shipmentBack(id), "FNSKU йўқ товарлар бор (Amazon ёрлиғисиз жўнатиб бўлмайди)");
+  }
+
+  const now = new Date();
+  await db.shipment.update({
+    where: { id },
+    data: {
+      status,
+      // олдинга: босқич санаси қўйилади; орқага: бекор қилинган босқич санаси тозаланади
+      ...(status === "IN_TRANSIT" && to > from && { shippedAt: now }),
+      ...(status === "AT_PREP_CENTER" && to > from && { arrivedAt: now }),
+      ...(status === "RECEIVED" && { receivedAt: now }),
+      ...(status === "PREPARING" && { shippedAt: null }),
+      ...(status === "IN_TRANSIT" && to < from && { arrivedAt: null }),
+      ...(status === "SENT_TO_AMAZON" && to < from && { receivedAt: null }),
+    },
+  });
+  revalidatePath(shipmentBack(id));
+  redirect(shipmentBack(id));
 }

@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { getLang } from "@/lib/i18n-server";
 import { formatDate, formatUzs, translator } from "@/lib/i18n";
 import { calculatePricing, payoutForSale } from "@/lib/pricing";
-import { STATUS_LABELS, parseJsonArray } from "@/lib/status";
+import { SHIPMENT_STATUS_LABELS, STATUS_LABELS, parseJsonArray } from "@/lib/status";
 import { getUsdUzsRate } from "@/lib/fx";
 import { getDutySettings } from "@/lib/duties-server";
 import { dutyParams } from "@/lib/duties";
@@ -17,7 +17,10 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const lang = await getLang();
   const t = translator(lang);
   const { id } = await params;
-  const p = await db.product.findUnique({ where: { id } });
+  const p = await db.product.findUnique({
+    where: { id },
+    include: { shipmentItems: { include: { shipment: true }, orderBy: { shipment: { createdAt: "desc" } } } },
+  });
   if (!p || (p.ownerId !== user.id && user.role !== "ADMIN")) notFound();
 
   const rate = await getUsdUzsRate();
@@ -68,6 +71,36 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           </dl>
         </div>
       </div>
+
+      {p.shipmentItems.length > 0 && (
+        <>
+          <h2>{t("Юклар")}</h2>
+          <div className="card table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t("Юк")}</th>
+                  <th>{t("Дона")}</th>
+                  <th>{t("Жўнатилган")}</th>
+                  <th>{t("Ҳолат")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.shipmentItems.map((si) => (
+                  <tr key={si.id}>
+                    <td>{si.shipment.name}</td>
+                    <td>{si.quantity}</td>
+                    <td>{si.shipment.shippedAt ? formatDate(si.shipment.shippedAt, lang) : "—"}</td>
+                    <td>
+                      <span className="badge">{t(SHIPMENT_STATUS_LABELS[si.shipment.status] ?? si.shipment.status)}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       <h2>{t("Маълумотлар")}</h2>
       <div className="card stack">
