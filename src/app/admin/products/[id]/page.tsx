@@ -11,6 +11,8 @@ import { aiConfigured } from "@/lib/ai";
 import { ErrorBox } from "../../../ErrorBox";
 import { SubmitButton } from "../../../SubmitButton";
 import { getUsdUzsRate } from "@/lib/fx";
+import { getDutySettings } from "@/lib/duties-server";
+import { dutyParams, dutyRule } from "@/lib/duties";
 
 export default async function AdminProduct({
   params,
@@ -28,7 +30,9 @@ export default async function AdminProduct({
   if (!p) notFound();
 
   const rate = await getUsdUzsRate();
-  const est = calculatePricing({ costUzs: p.costUzs, weightKg: p.weightKg, usdUzsRate: rate });
+  const duties = await getDutySettings();
+  const rule = dutyRule(duties, p.category);
+  const est = calculatePricing({ costUzs: p.costUzs, weightKg: p.weightKg, usdUzsRate: rate, ...dutyParams(duties, p.category) });
   const defaultSku = `UZB-${p.id.slice(-8).toUpperCase()}`;
   const canPublish = p.status === "APPROVED" || p.status === "LISTED";
 
@@ -85,6 +89,15 @@ export default async function AdminProduct({
             <dt>{t("Таннарх")}</dt><dd>${est.costUsd.toFixed(2)}</dd>
             <dt>{t("Етказиш")}</dt><dd>${est.shippingUsd.toFixed(2)}</dd>
             <dt>FBA</dt><dd>${est.fbaFeeUsd.toFixed(2)}</dd>
+            <dt>{t("АҚШ божи")}</dt>
+            <dd>
+              ${est.dutyUsd.toFixed(2)}{" "}
+              <span className="muted">
+                ({rule.hts || "HTS ?"}: {rule.ratePct}% + {duties.additionalPct}%
+                {rule.perKgUsd ? ` + $${rule.perKgUsd}/${t("кг")}` : ""}
+                {rule.verified ? "" : `, ${t("тахмин")}`})
+              </span>
+            </dd>
             <dt>Amazon 15%</dt><dd>${est.amazonReferralUsd.toFixed(2)}</dd>
             <dt>{t("Платформа")} 10%</dt><dd>${est.platformFeeUsd.toFixed(2)}</dd>
             <dt>{t("Ишлаб чиқарувчига")}</dt><dd>{formatUzs(est.producerPayoutUzs, t)}</dd>

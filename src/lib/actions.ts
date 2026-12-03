@@ -13,7 +13,7 @@ import { sendSms, smsConfigured } from "./sms";
 import { aiConfigured, draftListing } from "./ai";
 import { putListing, spApiConfig } from "./amazon/spapi";
 import { calculatePricing } from "./pricing";
-import { parseJsonArray } from "./status";
+import { CATEGORIES, parseJsonArray } from "./status";
 import { SAFE_NAME, uploadDir } from "./uploads";
 import { detectImageType } from "./image-check";
 import { loginByIp, loginByPhone } from "./rate-limit";
@@ -21,6 +21,8 @@ import { syncOrders, unpaidEarningItemsWhere } from "./sales";
 import { isLang, LANG_COOKIE } from "./i18n";
 import { cookies, headers } from "next/headers";
 import { getUsdUzsRate, fetchCbuUsdRate, setUsdUzsRate } from "./fx";
+import { getDutySettings, saveDutySettings } from "./duties-server";
+import { dutyParams, type DutySettings } from "./duties";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (f: FormData, k: string) => {
@@ -342,7 +344,12 @@ export async function generateListing(form: FormData) {
     fail(back, err instanceof Error ? err.message : String(err));
   }
   const rate = await getUsdUzsRate();
-  const pricing = calculatePricing({ costUzs: p.costUzs, weightKg: p.weightKg, usdUzsRate: rate });
+  const pricing = calculatePricing({
+    costUzs: p.costUzs,
+    weightKg: p.weightKg,
+    usdUzsRate: rate,
+    ...dutyParams(await getDutySettings(), p.category),
+  });
 
   await db.product.update({
     where: { id },
@@ -547,4 +554,30 @@ export async function importCbuRate() {
   await setUsdUzsRate(rate!, "cbu");
   revalidatePath("/", "layout");
   redirect("/admin/settings?ok=1");
+}
+
+// ---------- Созламалар: АҚШ бож ставкалари ----------
+
+export async function saveDuties(form: FormData) {
+  await requireAdmin();
+  const back = "/admin/settings";
+  const pct = (k: string) => {
+    const v = num(form, k) ?? 0;
+    if (!Number.isFinite(v) || v < 0 || v > 100) fail(back, "Бож ставкаси 0–100% оралиғида бўлсин");
+    return v;
+  };
+  const settings: DutySettings = { additionalPct: pct("additionalPct"), rules: {} };
+  CATEGORIES.forEach((c, i) => {
+    const perKg = num(form, `perKg_${i}`) ?? 0;
+    if (!Number.isFinite(perKg) || perKg < 0 || perKg > 100) fail(back, "Бож ставкаси 0–100% оралиғида бўлсин");
+    settings.rules[c] = {
+      hts: str(form, `hts_${i}`).slice(0, 20),
+      ratePct: pct(`rate_${i}`),
+      perKgUsd: perKg,
+      verified: form.get(`verified_${i}`) === "1",
+    };
+  });
+  await saveDutySettings(settings);
+  revalidatePath("/", "layout");
+  redirect(`${back}?ok=duties`);
 }
